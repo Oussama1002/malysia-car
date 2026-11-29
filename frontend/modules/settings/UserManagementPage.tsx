@@ -462,6 +462,8 @@ const UserForm: React.FC<{
     roleIds: (user?.roles ?? []).map((r) => r.id),
     branchIds: (user?.branches ?? []).map((b) => b.id),
     primaryBranchId: (user?.branches ?? []).find((b) => b.is_primary)?.id ?? '',
+    loginWindowStart: user?.login_window_start ?? '',
+    loginWindowEnd: user?.login_window_end ?? '',
   });
   const [showPwd, setShowPwd] = useState(false);
   const [localErr, setLocalErr] = useState<string | null>(null);
@@ -478,6 +480,10 @@ const UserForm: React.FC<{
       setLocalErr('Sélectionnez au moins une agence.');
       return;
     }
+    if ((form.loginWindowStart && !form.loginWindowEnd) || (!form.loginWindowStart && form.loginWindowEnd)) {
+      setLocalErr('Renseignez le début ET la fin de la plage de connexion, ou laissez les deux vides.');
+      return;
+    }
     setLocalErr(null);
     const payload: UserPayload = {
       email: form.email,
@@ -491,6 +497,8 @@ const UserForm: React.FC<{
       // À défaut d'un choix explicite, la première agence cochée devient
       // l'agence principale ; sinon null (aucune agence).
       primary_branch_id: form.primaryBranchId || form.branchIds[0] || null,
+      login_window_start: form.loginWindowStart || null,
+      login_window_end: form.loginWindowEnd || null,
     };
     if (!user || form.password) {
       payload.password = form.password;
@@ -611,6 +619,33 @@ const UserForm: React.FC<{
             <option value="suspended">Suspendu</option>
           </select>
         </Field>
+      </div>
+      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+        <div className="mb-2 text-xs font-black uppercase tracking-wider text-slate-500">
+          Plage de connexion autorisée
+        </div>
+        <p className="mb-3 text-xs text-slate-600">
+          En dehors de cette plage, la connexion est bloquée et requiert une validation administrateur.
+          Laissez les deux champs vides pour autoriser 24h/24.
+        </p>
+        <div className="grid gap-3 md:grid-cols-2">
+          <Field label="Début">
+            <input
+              type="time"
+              className="df-input"
+              value={form.loginWindowStart}
+              onChange={(e) => setForm((f) => ({ ...f, loginWindowStart: e.target.value }))}
+            />
+          </Field>
+          <Field label="Fin">
+            <input
+              type="time"
+              className="df-input"
+              value={form.loginWindowEnd}
+              onChange={(e) => setForm((f) => ({ ...f, loginWindowEnd: e.target.value }))}
+            />
+          </Field>
+        </div>
       </div>
       <Field label="Rôles" required>
         <div className="flex flex-wrap gap-2">

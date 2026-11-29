@@ -146,6 +146,11 @@ class UserController extends Controller
             if (Schema::hasColumn('users', 'status')) {
                 $user->status = $data['status'] ?? 'active';
             }
+            foreach (['login_window_start', 'login_window_end'] as $col) {
+                if (array_key_exists($col, $data) && Schema::hasColumn('users', $col)) {
+                    $user->{$col} = $data[$col] ?: null;
+                }
+            }
             if (Schema::hasColumn('users', 'company_id')) {
                 $user->company_id = $data['company_id'] ?? $request->user()?->company_id;
             }
@@ -185,6 +190,11 @@ class UserController extends Controller
             foreach (['first_name', 'last_name', 'name', 'email', 'phone', 'role', 'locale', 'status', 'avatar'] as $k) {
                 if (array_key_exists($k, $data) && Schema::hasColumn('users', $k === 'avatar' ? 'avatar' : $k)) {
                     $user->{$k} = $data[$k];
+                }
+            }
+            foreach (['login_window_start', 'login_window_end'] as $col) {
+                if (array_key_exists($col, $data) && Schema::hasColumn('users', $col)) {
+                    $user->{$col} = $data[$col] ?: null;
                 }
             }
             if (! empty($data['password'])) {

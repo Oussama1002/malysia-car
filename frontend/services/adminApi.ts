@@ -24,6 +24,8 @@ export interface AdminUser {
   roles?: { id: number; code: string; name: string }[] | null;
   branches?: { id: string; code: string; name: string; is_primary: boolean }[] | null;
   permissions?: string[] | null;
+  login_window_start?: string | null;
+  login_window_end?: string | null;
 }
 
 export interface Paginated<T> {
@@ -53,6 +55,8 @@ export interface UserPayload {
   primary_branch_id?: string | null;
   locale?: 'fr' | 'en' | 'ar';
   status?: 'active' | 'inactive' | 'suspended';
+  login_window_start?: string | null;
+  login_window_end?: string | null;
 }
 
 function q(params: Record<string, unknown>): string {

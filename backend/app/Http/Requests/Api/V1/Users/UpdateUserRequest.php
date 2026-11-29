@@ -35,6 +35,8 @@ class UpdateUserRequest extends FormRequest
             'locale' => ['sometimes', 'string', 'in:fr,en,ar'],
             'status' => ['sometimes', 'string', 'in:active,inactive,suspended'],
             'avatar' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'login_window_start' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'login_window_end' => ['sometimes', 'nullable', 'date_format:H:i'],
         ];
     }
 }
