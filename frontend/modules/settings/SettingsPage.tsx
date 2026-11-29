@@ -107,14 +107,16 @@ export const SettingsPage: React.FC = () => (
           subtitle="Identité légale, ICE, RC, IF, CNSS, langue, fuseau"
           href="/settings/parameters?tab=branding"
         />
+      </div>
+    </section>
+
+    {/* ── Intégrations ───────────────────────────────────────────── */}
+    <section className="space-y-3">
+      <h2 className="text-[11px] font-black uppercase tracking-widest text-slate-500">Intégrations</h2>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <AdminCard
-          title="GPS"
-          subtitle="Fournisseur, endpoint API, clé, intervalle, alertes"
-          href="/settings/parameters?tab=gps"
-        />
-        <AdminCard
-          title="Intégrations — Email"
-          subtitle="SMTP d'envoi (réinitialisation de mot de passe, notifications)"
+          title="Intégrations"
+          subtitle="E-mail SMTP, GPS, et autres connecteurs externes"
           href="/settings/integrations"
         />
       </div>
