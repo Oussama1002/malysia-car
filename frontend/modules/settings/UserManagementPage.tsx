@@ -927,7 +927,7 @@ const UserPermissionsForm: React.FC<{
       <div className="flex flex-wrap items-center gap-2">
         <input
           className="df-input min-w-[240px] flex-1"
-          placeholder="Filtrer (code, module, description)…"
+          placeholder="Filtrer (module, description)…"
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
@@ -981,7 +981,6 @@ const UserPermissionsForm: React.FC<{
                             </span>
                           )}
                         </div>
-                        <div className="font-mono text-[11px] text-slate-500">{p.code}</div>
                       </div>
                     </li>
                   );
