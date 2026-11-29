@@ -64,11 +64,14 @@ class MobileLoginApprovalController extends Controller
             ]);
         }
 
+        $userLabel = trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->email;
+        $userRole = optional($user->roles()->first())->code;
+
         AuditLogger::record(
             action: 'mobile_login_requested',
             user: $user,
             module: 'auth',
-            label: 'Demande de connexion mobile (COMPTABLE/ASSISTANT)',
+            label: 'Demande de connexion mobile — '.$userLabel.($userRole ? ' ('.$userRole.')' : ''),
             request: $request,
             legal: true,
         );
@@ -112,6 +115,12 @@ class MobileLoginApprovalController extends Controller
         $req->decided_at = now();
         $req->save();
 
+        $target = $req->user;
+        $targetLabel = $target
+            ? (trim(($target->first_name ?? '').' '.($target->last_name ?? '')) ?: $target->email)
+            : $req->user_id;
+        $targetRole = $target ? optional($target->roles()->first())->code : null;
+
         AuditLogger::record(
             action: 'mobile_login_approved',
             user: $admin,
@@ -121,7 +130,7 @@ class MobileLoginApprovalController extends Controller
             module: 'auth',
             legal: true,
             request: $request,
-            label: 'Connexion mobile approuvée',
+            label: 'Connexion mobile approuvée — '.$targetLabel.($targetRole ? ' ('.$targetRole.')' : ''),
         );
 
         return ApiResponse::success(['request' => $this->toArray($req)]);
@@ -145,6 +154,12 @@ class MobileLoginApprovalController extends Controller
         $req->decided_at = now();
         $req->save();
 
+        $target = $req->user;
+        $targetLabel = $target
+            ? (trim(($target->first_name ?? '').' '.($target->last_name ?? '')) ?: $target->email)
+            : $req->user_id;
+        $targetRole = $target ? optional($target->roles()->first())->code : null;
+
         AuditLogger::record(
             action: 'mobile_login_rejected',
             user: $admin,
@@ -154,7 +169,7 @@ class MobileLoginApprovalController extends Controller
             module: 'auth',
             legal: true,
             request: $request,
-            label: 'Connexion mobile refusée',
+            label: 'Connexion mobile refusée — '.$targetLabel.($targetRole ? ' ('.$targetRole.')' : ''),
         );
 
         return ApiResponse::success(['request' => $this->toArray($req)]);
