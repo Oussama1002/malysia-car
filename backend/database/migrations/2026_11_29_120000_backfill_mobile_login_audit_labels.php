@@ -14,13 +14,13 @@ return new class extends Migration
     public function up(): void
     {
         $rows = DB::table('audit_logs')
-            ->whereIn('action', ['mobile_login_requested', 'mobile_login_approved', 'mobile_login_rejected'])
-            ->get(['id', 'action', 'user_id', 'entity_type', 'entity_id', 'after_data']);
+            ->whereIn('action_type', ['mobile_login_requested', 'mobile_login_approved', 'mobile_login_rejected'])
+            ->get(['id', 'action_type', 'user_id', 'entity_type', 'entity_id', 'after_data']);
 
         foreach ($rows as $row) {
             $targetUserId = null;
 
-            if ($row->action === 'mobile_login_requested') {
+            if ($row->action_type === 'mobile_login_requested') {
                 $targetUserId = $row->user_id;
             } else {
                 $after = $row->after_data ? json_decode($row->after_data, true) : [];
@@ -46,7 +46,7 @@ return new class extends Migration
 
             $suffix = $role ? ' ('.$role.')' : '';
 
-            $prefix = match ($row->action) {
+            $prefix = match ($row->action_type) {
                 'mobile_login_requested' => 'Demande de connexion mobile — ',
                 'mobile_login_approved'  => 'Connexion mobile approuvée — ',
                 'mobile_login_rejected'  => 'Connexion mobile refusée — ',
