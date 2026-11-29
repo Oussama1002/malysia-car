@@ -393,6 +393,15 @@ const DIFF_FIELD_FR: Record<string, string> = {
   end_date: 'Date de fin',
   duration_months: 'Durée (mois)',
   payment_method: 'Mode de paiement',
+  target_user: 'Utilisateur',
+  target_user_id: 'Utilisateur',
+  target_email: 'Email',
+  target_role: 'Rôle',
+  device_name: 'Appareil',
+  ip_address: 'Adresse IP',
+  user_agent: 'User-Agent',
+  expires_at: 'Expire le',
+  decided_at: 'Décidé le',
 };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function formatDiffValue(key: string, val: unknown): string {
