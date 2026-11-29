@@ -332,16 +332,6 @@ export const AuditPage: React.FC = () => {
             },
           },
           {
-            key: 'e',
-            header: 'Entité',
-            render: (r) => (
-              <span className="font-mono text-xs">
-                {translateEntity(r.entity_type)}{' '}
-                {r.entity_id ? `· ${r.entity_id.slice(0, 8)}` : ''}
-              </span>
-            ),
-          },
-          {
             key: 'actor',
             header: 'Acteur',
             render: (r) => r.actor_email ?? r.user_id ?? '—',
