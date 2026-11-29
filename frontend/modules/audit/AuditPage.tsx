@@ -4,6 +4,13 @@ import { auditApi, type AuditFilters, type AuditLogDto } from '@/services/auditA
 import { getApiBase } from '@/services/apiClient';
 import { DataTable } from '@/modules/shared/components/DataTable';
 import { formatDate } from '@/modules/shared/formatters';
+
+function formatDateTimeSec(iso: string | Date): string {
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${formatDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 import { DateField } from '@/modules/shared/components/DateField';
 
 const MODULE_OPTIONS = [
@@ -443,7 +450,7 @@ const DiffDrawer: React.FC<{ log: AuditLogDto; onClose: () => void }> = ({ log, 
             <h2 className="text-lg font-black">{translateActionLabel(log.action_label, log.action)}</h2>
             <div className="text-xs text-slate-500">
               {MODULE_FR[log.module] ?? log.module} · {translateEntity(log.entity_type)} ·{' '}
-              {log.actor_email ?? log.user_id ?? '—'} · {formatDate(log.occurred_at)}
+              {log.actor_email ?? log.user_id ?? '—'} · {formatDateTimeSec(log.occurred_at)}
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
