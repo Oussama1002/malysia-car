@@ -318,18 +318,9 @@ export const AuditPage: React.FC = () => {
           {
             key: 'a',
             header: 'Action',
-            render: (r) => {
-              const main = translateActionLabel(r.action_label, r.action);
-              const sub = ACTION_FR[r.action] ?? r.action;
-              return (
-                <div className="flex flex-col">
-                  <span className="font-semibold">{main}</span>
-                  {sub && sub !== main && (
-                    <span className="text-[10px] uppercase text-slate-400">{sub}</span>
-                  )}
-                </div>
-              );
-            },
+            render: (r) => (
+              <span className="font-semibold">{translateActionLabel(r.action_label, r.action)}</span>
+            ),
           },
           {
             key: 'actor',
