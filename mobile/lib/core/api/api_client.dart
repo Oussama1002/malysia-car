@@ -48,6 +48,12 @@ class ApiClient {
     return _unwrap(response.data);
   }
 
+  /// Appel PUT qui déballe aussi {"data": ...}.
+  Future<dynamic> putData(String path, {dynamic body}) async {
+    final response = await _dio.put(path, data: body);
+    return _unwrap(response.data);
+  }
+
   /// L'API DriveFlow enveloppe tout dans {"data": ...}. On déballe ici une
   /// seule fois, pour que les dépôts n'aient pas à y penser.
   dynamic _unwrap(dynamic payload) {

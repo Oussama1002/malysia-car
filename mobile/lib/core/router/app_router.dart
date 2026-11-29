@@ -16,6 +16,7 @@ import '../../features/missions/presentation/missions_screen.dart';
 import '../../features/ocr/presentation/document_reader_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/reservations/presentation/reservations_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
 import '../../features/sub_rentals/presentation/sub_rentals_screen.dart';
 import '../../features/used_cars/presentation/used_cars_screen.dart';
 import '../../features/vehicles/presentation/vehicles_screen.dart';
@@ -86,6 +87,9 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/demandes',
               builder: (_, __) => const WebsiteLeadsScreen()),
+          GoRoute(
+              path: '/parametres',
+              builder: (_, __) => const SettingsScreen()),
         ],
       ),
     ],

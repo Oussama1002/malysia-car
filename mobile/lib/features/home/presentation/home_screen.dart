@@ -225,7 +225,8 @@ class _ModulesGrid extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(currentUserProvider).valueOrNull?.role;
+    final user = ref.watch(currentUserProvider).valueOrNull;
+    final role = (user?.isAdmin ?? false) ? 'ADMIN' : user?.role;
     final modules = modulesForRole(role);
     return GridView.count(
       crossAxisCount: 3,

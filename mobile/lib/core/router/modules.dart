@@ -28,8 +28,14 @@ const Set<String> kComptableModulePaths = {
   '/discussions',
 };
 
+/// Modules réservés aux administrateurs (hidden for everyone else).
+const Set<String> kAdminOnlyModulePaths = {
+  '/parametres',
+};
+
 /// Retourne la liste de modules autorisés pour un code de rôle donné.
-/// Un rôle inconnu / non filtré conserve l'accès complet.
+/// Un rôle inconnu / non filtré conserve l'accès complet, mais les
+/// modules admin-only restent cachés tant que le rôle n'est pas ADMIN.
 List<ModuleDescriptor> modulesForRole(String? roleCode) {
   final code = (roleCode ?? '').trim().toUpperCase();
   if (code == 'COMPTABLE') {
@@ -38,7 +44,13 @@ List<ModuleDescriptor> modulesForRole(String? roleCode) {
         if (kComptableModulePaths.contains(m.path)) m,
     ];
   }
-  return kModules;
+  if (code == 'ADMIN') {
+    return kModules;
+  }
+  return [
+    for (final m in kModules)
+      if (!kAdminOnlyModulePaths.contains(m.path)) m,
+  ];
 }
 
 const List<ModuleDescriptor> kModules = [
@@ -102,4 +114,9 @@ const List<ModuleDescriptor> kModules = [
       label: 'Demandes',
       icon: Icons.public,
       color: Color(0xFF64748B)),
+  ModuleDescriptor(
+      path: '/parametres',
+      label: 'Paramètres',
+      icon: Icons.settings_outlined,
+      color: Color(0xFF475569)),
 ];

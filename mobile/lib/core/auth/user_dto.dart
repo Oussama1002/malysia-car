@@ -81,6 +81,16 @@ class UserDto {
     return hasFieldRole && !hasBackOfficeRole;
   }
 
+  /// Vrai si l'utilisateur porte le rôle ADMIN (dans `role` ou `roles[]`).
+  /// Utilisé pour gater le module Paramètres côté mobile.
+  bool get isAdmin {
+    final codes = <String>{
+      if ((role ?? '').trim().isNotEmpty) role!.trim().toUpperCase(),
+      ...roles.map((r) => r.code.trim().toUpperCase()).where((c) => c.isNotEmpty),
+    };
+    return codes.contains('ADMIN');
+  }
+
   UserBranchDto? get primaryBranch =>
       branches.where((b) => b.isPrimary).firstOrNull ??
       (branches.isNotEmpty ? branches.first : null);
