@@ -382,6 +382,7 @@ export const AuditPage: React.FC = () => {
         ]}
         rows={rows}
         rowKey={(r) => r.id}
+        onRowClick={(r) => setSelected(r)}
         emptyTitle="Aucun log"
       />
 
