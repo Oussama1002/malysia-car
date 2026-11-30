@@ -248,8 +248,16 @@ class _GroupMeta {
 }
 
 /// Groups that the backend persists on PUT /v1/company-settings.
-/// Others still render their current values read-only.
-const _writableGroups = {'contracts', 'reservations', 'clients'};
+/// Every Configuration métier group is writable now.
+const _writableGroups = {
+  'contracts',
+  'reservations',
+  'clients',
+  'invoicing',
+  'payments',
+  'notifications',
+  'branding',
+};
 
 const _groupMeta = <String, _GroupMeta>{
   'clients': _GroupMeta(
