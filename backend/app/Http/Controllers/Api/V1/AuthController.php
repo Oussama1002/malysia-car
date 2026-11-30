@@ -185,11 +185,26 @@ class AuthController extends Controller
         $s = $toMinutes($start);
         $e = $toMinutes($end);
         if ($s === null || $e === null) return false;
-        $now = (int) now()->format('H') * 60 + (int) now()->format('i');
         if ($s === $e) return false;
+        // The admin saves the window in the company's local time (Morocco),
+        // but the Laravel app runs in UTC. Pull the configured timezone from
+        // the branding settings (falls back to Africa/Casablanca) and compare
+        // the user's window against "now" in THAT zone, otherwise an 08:00-
+        // 18:00 window stays "inside" at 18:30 local because UTC says 17:30.
+        $branding = \App\Models\CompanySetting::getAll('branding', $user->company_id ?? null);
+        $tz = (string) ($branding['timezone'] ?? 'Africa/Casablanca');
+        if ($tz === '') {
+            $tz = 'Africa/Casablanca';
+        }
+        try {
+            $now = \Carbon\Carbon::now($tz);
+        } catch (\Throwable) {
+            $now = \Carbon\Carbon::now('Africa/Casablanca');
+        }
+        $m = (int) $now->format('H') * 60 + (int) $now->format('i');
         return $s < $e
-            ? ($now < $s || $now >= $e)        // same-day window
-            : ($now >= $e && $now < $s);       // wraps past midnight
+            ? ($m < $s || $m >= $e)        // same-day window
+            : ($m >= $e && $m < $s);       // wraps past midnight
     }
 
     private function logAttempt(Request $request, ?string $userId, string $email, bool $success, ?string $reason = null): void
