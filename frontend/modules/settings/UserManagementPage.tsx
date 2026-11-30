@@ -29,6 +29,21 @@ import { EmptyState } from '@/modules/shared/components/EmptyState';
 
 type Mode = 'create' | 'edit' | 'branches' | 'history' | 'permissions' | null;
 
+/** Build a user-facing error from an ApiError, listing every field that
+ *  Laravel rejected in a 422 response. Falls back to `.message` or the
+ *  generic default when no structured errors are present. */
+function formatApiError(err: unknown, fallback: string): string {
+  if (!(err instanceof ApiError)) return fallback;
+  const body = err.body as { message?: string; errors?: Record<string, string[]> } | null;
+  if (body?.errors) {
+    const lines = Object.entries(body.errors)
+      .map(([field, msgs]) => `• ${field}: ${(msgs ?? []).join(' ')}`)
+      .join('\n');
+    if (lines) return `${body.message ?? err.message}\n${lines}`;
+  }
+  return err.message || fallback;
+}
+
 export const UserManagementPage: React.FC = () => {
   const qc = useQueryClient();
   const [filters, setFilters] = useState<{ search: string; role: string; status: string; branch_id: string }>({
@@ -67,7 +82,7 @@ export const UserManagementPage: React.FC = () => {
       setMode(null);
       setSelected(null);
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erreur lors de la création'),
+    onError: (err) => setErrorMsg(formatApiError(err, 'Erreur lors de la création')),
   });
 
   const updateMut = useMutation({
@@ -77,7 +92,7 @@ export const UserManagementPage: React.FC = () => {
       setMode(null);
       setSelected(null);
     },
-    onError: (err) => setErrorMsg(err instanceof ApiError ? err.message : 'Erreur lors de la mise à jour'),
+    onError: (err) => setErrorMsg(formatApiError(err, 'Erreur lors de la mise à jour')),
   });
 
   const deleteMut = useMutation({
@@ -525,7 +540,7 @@ const UserForm: React.FC<{
   return (
     <form onSubmit={submit} className="space-y-5">
       {(errorMsg || localErr) && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
+        <div className="whitespace-pre-line rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-800">
           {errorMsg ?? localErr}
         </div>
       )}
