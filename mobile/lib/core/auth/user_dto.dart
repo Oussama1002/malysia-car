@@ -71,7 +71,7 @@ class UserDto {
 
     const fieldRoles = {'MISSIONNAIRE', 'AGENT_LIVRAISON'};
     const backOfficeRoles = {
-      'ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE',
+      'ADMIN', 'ADMIN_AGENCE', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE',
       'CONTENTIEUX', 'ANALYSTE_CREDIT', 'ASSISTANT',
     };
 
@@ -173,6 +173,7 @@ DateTime? _date(dynamic v) {
 /// voit en français côté backoffice.
 const Map<String, String> kRoleFr = {
   'ADMIN': 'Administrateur',
+  'ADMIN_AGENCE': "Administrateur d'agence",
   'ASSISTANT': 'Assistant(e)',
   'MISSIONNAIRE': 'Missionnaire',
   'DIRECTEUR': 'Directeur',
