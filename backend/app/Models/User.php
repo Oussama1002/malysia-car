@@ -45,6 +45,8 @@ class User extends Authenticatable
         'avatar_path',
         'status',
         'last_login_at',
+        'login_window_start',
+        'login_window_end',
     ];
 
     protected $hidden = [
