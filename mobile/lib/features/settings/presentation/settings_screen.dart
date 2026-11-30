@@ -108,6 +108,27 @@ class SettingsScreen extends ConsumerWidget {
             subtitle: 'Identité légale, ICE, RC, IF, CNSS, langue, fuseau',
             icon: Icons.apartment_outlined,
           ),
+          SizedBox(height: 20),
+          _SectionLabel('SYSTÈME'),
+          SizedBox(height: 8),
+          _RouteTile(
+            path: '/notifications',
+            title: 'Notifications',
+            subtitle: "Centre d'alertes & accusés de réception",
+            icon: Icons.notifications_outlined,
+          ),
+          _RouteTile(
+            path: '/documents',
+            title: 'Documents',
+            subtitle: 'Centre documentaire (contrats, pièces, PDFs)',
+            icon: Icons.folder_open,
+          ),
+          _RouteTile(
+            path: '/audit',
+            title: 'Audit & traçabilité',
+            subtitle: 'Journal des actions, signatures, décisions',
+            icon: Icons.fact_check_outlined,
+          ),
         ],
       ),
     );
@@ -224,4 +245,17 @@ class _AdminTile extends _BaseTile {
   @override
   void onTap(BuildContext context) =>
       context.go('/parametres/admin/$code');
+}
+
+class _RouteTile extends _BaseTile {
+  const _RouteTile({
+    required this.path,
+    required super.title,
+    required super.subtitle,
+    required super.icon,
+  });
+  final String path;
+
+  @override
+  void onTap(BuildContext context) => context.go(path);
 }

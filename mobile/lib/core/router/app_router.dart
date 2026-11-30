@@ -16,6 +16,8 @@ import '../../features/missions/presentation/missions_screen.dart';
 import '../../features/ocr/presentation/document_reader_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/reservations/presentation/reservations_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/settings/presentation/audit_screen.dart';
 import '../../features/settings/presentation/settings_admin_screen.dart';
 import '../../features/settings/presentation/settings_config_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -100,6 +102,12 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/parametres/admin/:code',
               builder: (_, state) =>
                   SettingsAdminScreen(code: state.pathParameters['code'] ?? '')),
+          GoRoute(
+              path: '/notifications',
+              builder: (_, __) => const NotificationsScreen()),
+          GoRoute(
+              path: '/audit',
+              builder: (_, __) => const AuditScreen()),
         ],
       ),
     ],

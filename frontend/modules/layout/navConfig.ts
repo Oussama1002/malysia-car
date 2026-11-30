@@ -56,21 +56,9 @@ export const GROUPS: NavGroup[] = [
       { to: '/ai', module: 'ai', labelKey: 'nav.ai', icon: 'sparkles' },
     ],
   },
-  {
-    key: 'system',
-    labelKey: 'nav.group.system',
-    icon: 'gear',
-    items: [
-      { to: '/notifications', module: 'notifications', labelKey: 'nav.notifications', icon: 'bell' },
-      { to: '/documents', module: 'documents', labelKey: 'nav.documents', icon: 'folder' },
-      { to: '/audit', module: 'audit', labelKey: 'nav.audit', icon: 'audit' },
-    ],
-  },
-  // Paramètres : promu en groupe à part (le sidebar affiche tout groupe à
-  // plusieurs items comme un dropdown). On y liste chaque surface admin
-  // pour que l'accès soit direct depuis la barre, sans passer par la page
-  // Paramètres puis une tuile. Tous les items gardent `module: 'settings'`
-  // donc le gating RBAC existant ne change pas (manage_settings).
+  // Paramètres : groupe unique qui absorbe aussi l'ancien groupe Système
+  // (Notifications, Documents, Audit). Tous les items gardent leur `module`
+  // d'origine donc le gating RBAC reste strictement identique.
   {
     key: 'settings',
     labelKey: 'nav.settings',
@@ -83,6 +71,9 @@ export const GROUPS: NavGroup[] = [
       { to: '/settings/vehicles', module: 'settings', labelKey: 'nav.settingsVehicleBrands', icon: 'car' },
       { to: '/settings/parameters', module: 'settings', labelKey: 'nav.settingsParameters', icon: 'bolt' },
       { to: '/settings/integrations', module: 'settings', labelKey: 'nav.settingsIntegrations', icon: 'external' },
+      { to: '/notifications', module: 'notifications', labelKey: 'nav.notifications', icon: 'bell' },
+      { to: '/documents', module: 'documents', labelKey: 'nav.documents', icon: 'folder' },
+      { to: '/audit', module: 'audit', labelKey: 'nav.audit', icon: 'audit' },
     ],
   },
 ];
