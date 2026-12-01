@@ -159,6 +159,7 @@ const ENTITY_FR: Record<string, string> = {
   SubRentalContract: 'Contrat sous-location',
   VehicleSwapRequest: 'Changement de véhicule',
   User: 'Utilisateur',
+  Notification: 'Notification',
   // document sub-types
   pdf_generated: 'PDF généré',
   document_downloaded: 'Document téléchargé',
@@ -166,6 +167,23 @@ const ENTITY_FR: Record<string, string> = {
   generated: 'Document généré',
   contract_pdf: 'PDF contrat',
   invoice_pdf: 'PDF facture',
+  // lowercase short-aliases the morph map registers
+  contract: 'Contrat',
+  customer: 'Client',
+  vehicle: 'Véhicule',
+  invoice: 'Facture',
+  payment: 'Paiement',
+  reservation: 'Réservation',
+  mission: 'Mission',
+  user: 'Utilisateur',
+  notification: 'Notification',
+  website_lead: 'Demande site',
+  kyc_case: 'Dossier KYC',
+  credit_application: 'Demande crédit',
+  arrears_case: 'Dossier impayé',
+  signature_envelope: 'Enveloppe signature',
+  mobile_login_request: 'Connexion mobile',
+  company_settings: 'Paramètres',
 };
 
 function translateEntity(raw: string | null | undefined): string {
