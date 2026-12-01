@@ -32,13 +32,17 @@ export const LoginPage: React.FC = () => {
   const onSubmit = handleSubmit(async (values) => {
     const result = await login(values.email, values.password);
     if (!result.ok) {
+      // Prefer the backend's actual message when it's available (e.g.
+      // 'Compte désactivé. Contactez un administrateur.') instead of the
+      // generic 'identifiants invalides'. Only fall back to our own i18n
+      // key when the server didn't send a message.
       const key =
         result.reason === 'api_unreachable'
           ? 'auth.loginApiUnreachable'
           : result.reason === 'server_error'
             ? 'auth.loginServerError'
             : 'auth.loginInvalid';
-      setError('root', { message: t(key) });
+      setError('root', { message: result.message ?? t(key) });
       return;
     }
     navigate(from, { replace: true });
