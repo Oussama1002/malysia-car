@@ -140,7 +140,7 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
                       color: Colors.amber.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: Text('Légal',
+                    child: Text('Juridique',
                         style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w900,
@@ -240,7 +240,7 @@ class _AuditDetail extends StatelessWidget {
                   children: [
                     _chip(module, Colors.blueGrey),
                     if (entity != '—') _chip(entity, Colors.indigo),
-                    if (legal) _chip('Légal', Colors.amber.shade700),
+                    if (legal) _chip('Juridique', Colors.amber.shade700),
                   ],
                 ),
                 const SizedBox(height: 14),

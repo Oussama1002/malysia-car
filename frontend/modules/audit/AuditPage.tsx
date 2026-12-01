@@ -354,11 +354,14 @@ export const AuditPage: React.FC = () => {
           },
           {
             key: 'legal',
-            header: 'Légal',
+            header: 'Juridique',
             render: (r) =>
               r.legal_significance ? (
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800">
-                  Légal
+                <span
+                  title="Événement à valeur juridique (signature, approbation, paiement…) — conservé pour la traçabilité réglementaire."
+                  className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800"
+                >
+                  Juridique
                 </span>
               ) : (
                 <span className="text-slate-300">—</span>
