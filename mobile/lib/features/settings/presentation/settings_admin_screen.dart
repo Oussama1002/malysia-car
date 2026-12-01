@@ -143,8 +143,6 @@ class _RolesScreenState extends ConsumerState<_RolesScreen> {
               itemBuilder: (_, i) {
                 final r = rows[i];
                 final name = (r['name'] ?? r['code'] ?? '—').toString();
-                final code = (r['code'] ?? '').toString();
-                final desc = (r['description'] ?? '').toString();
                 final active = r['is_active'] != false;
                 return Container(
                   padding: const EdgeInsets.all(12),
@@ -192,13 +190,6 @@ class _RolesScreenState extends ConsumerState<_RolesScreen> {
                                           fontWeight: FontWeight.w900)),
                                 ),
                             ]),
-                            const SizedBox(height: 2),
-                            Text(
-                              desc.isNotEmpty ? desc : code,
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  color: cs.onSurface.withOpacity(0.6)),
-                            ),
                           ],
                         ),
                       ),

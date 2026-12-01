@@ -259,7 +259,6 @@ export const RolesPermissionsPage: React.FC = () => {
               >
                 <div className="min-w-0">
                   <div className="truncate font-bold text-slate-900">{r.name}</div>
-                  <div className="text-xs text-slate-500">{r.code}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {!r.is_active && <StatusBadge label="Inactif" tone="default" />}
