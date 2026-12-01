@@ -21,6 +21,8 @@ import '../../features/settings/presentation/audit_screen.dart';
 import '../../features/settings/presentation/settings_admin_screen.dart';
 import '../../features/settings/presentation/settings_config_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/settings/presentation/user_form_screen.dart';
+import '../../features/settings/presentation/users_admin_screen.dart';
 import '../../features/sub_rentals/presentation/sub_rentals_screen.dart';
 import '../../features/used_cars/presentation/used_cars_screen.dart';
 import '../../features/vehicles/presentation/vehicles_screen.dart';
@@ -98,6 +100,16 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/parametres/config/:group',
               builder: (_, state) => SettingsConfigScreen(
                   group: state.pathParameters['group'] ?? '')),
+          GoRoute(
+              path: '/parametres/admin/users',
+              builder: (_, __) => const UsersAdminScreen()),
+          GoRoute(
+              path: '/parametres/admin/users/new',
+              builder: (_, __) => const UserFormScreen()),
+          GoRoute(
+              path: '/parametres/admin/users/:id',
+              builder: (_, state) =>
+                  UserFormScreen(userId: state.pathParameters['id'])),
           GoRoute(
               path: '/parametres/admin/:code',
               builder: (_, state) =>
