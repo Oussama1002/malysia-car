@@ -322,14 +322,6 @@ export const AuditPage: React.FC = () => {
           value={filters.to ?? ''}
           onChange={(dfValue) => setField('to', dfValue)}
         />
-        <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold">
-          <input
-            type="checkbox"
-            checked={!!filters.legal_only}
-            onChange={(e) => setFilters((s) => ({ ...s, legal_only: e.target.checked || undefined }))}
-          />
-          Significatif juridiquement
-        </label>
       </div>
 
       <DataTable
@@ -351,21 +343,6 @@ export const AuditPage: React.FC = () => {
             key: 'actor',
             header: 'Acteur',
             render: (r) => r.actor_email ?? r.user_id ?? '—',
-          },
-          {
-            key: 'legal',
-            header: 'Juridique',
-            render: (r) =>
-              r.legal_significance ? (
-                <span
-                  title="Événement à valeur juridique (signature, approbation, paiement…) — conservé pour la traçabilité réglementaire."
-                  className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800"
-                >
-                  Juridique
-                </span>
-              ) : (
-                <span className="text-slate-300">—</span>
-              ),
           },
           {
             key: 'ip',

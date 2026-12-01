@@ -109,7 +109,6 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
     } catch (_) {
       d = null;
     }
-    final legal = r['legal_significance'] == true;
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: () => _openDetail(context, r),
@@ -132,20 +131,6 @@ class _AuditScreenState extends ConsumerState<AuditScreen> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis),
                 ),
-                if (legal)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: Text('Juridique',
-                        style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w900,
-                            color: Colors.amber.shade900)),
-                  ),
                 const SizedBox(width: 6),
                 Icon(Icons.chevron_right,
                     size: 20, color: cs.onSurface.withOpacity(0.35)),
@@ -208,7 +193,6 @@ class _AuditDetail extends StatelessWidget {
     final before = log['before_data'];
     final after = log['after_data'];
     final ip = (log['ip_address'] ?? '').toString();
-    final legal = log['legal_significance'] == true;
 
     return Padding(
       padding: EdgeInsets.only(
@@ -240,7 +224,6 @@ class _AuditDetail extends StatelessWidget {
                   children: [
                     _chip(module, Colors.blueGrey),
                     if (entity != '—') _chip(entity, Colors.indigo),
-                    if (legal) _chip('Juridique', Colors.amber.shade700),
                   ],
                 ),
                 const SizedBox(height: 14),
