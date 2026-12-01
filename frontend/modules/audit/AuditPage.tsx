@@ -470,7 +470,6 @@ const DiffDrawer: React.FC<{ log: AuditLogDto; onClose: () => void }> = ({ log, 
       <aside className="w-full max-w-2xl overflow-auto bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between">
           <div>
-            <div className="text-xs font-mono text-slate-500">{log.id}</div>
             <h2 className="text-lg font-black">{translateActionLabel(log.action_label, log.action)}</h2>
             <div className="text-xs text-slate-500">
               {MODULE_FR[log.module] ?? log.module} · {translateEntity(log.entity_type)} ·{' '}
