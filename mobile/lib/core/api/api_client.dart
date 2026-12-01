@@ -11,8 +11,11 @@ class ApiClient {
   ApiClient(this._storage) {
     _dio = Dio(BaseOptions(
       baseUrl: AppConfig.apiBaseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 20),
+      // Raised from 10/20s because admin endpoints like /vehicle-brands
+      // (each brand eager-loads its models) occasionally take longer on
+      // 4G or when the DB is cold.
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 60),
       // L'API Laravel renvoie du JSON sur toutes les routes qu'on utilise ;
       // l'annoncer évite les surprises en cas d'erreur HTML renvoyée par PHP.
       headers: {
