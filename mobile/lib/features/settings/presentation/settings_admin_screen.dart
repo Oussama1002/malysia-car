@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/admin_repo.dart';
+import 'brand_logo.dart';
 
 /// Section Administration : dispatche vers l'écran spécialisé selon le
 /// code (roles / vehicles / branches). Les utilisateurs ont leur propre
@@ -879,16 +880,10 @@ class _BrandsScreenState extends ConsumerState<_BrandsScreen> {
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
                     childrenPadding:
                         const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                    leading: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFB8933F).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      alignment: Alignment.center,
-                      child: const Icon(Icons.directions_car_outlined,
-                          color: Color(0xFFB8933F), size: 20),
+                    leading: BrandLogo(
+                      brand: name,
+                      uploadedUrl: brand['logoUrl']?.toString(),
+                      size: 40,
                     ),
                     title: Text(name,
                         style: const TextStyle(
