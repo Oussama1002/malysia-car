@@ -125,6 +125,32 @@ class ContractController extends Controller
             }
         }
 
+        // Garde liste noire. Un client blacklisté ne peut pas générer un
+        // nouveau contrat (standard, hors décision crédit qui a sa propre
+        // vérification). Cf. AGENTS.md §5.1 et le paramètre
+        // `settings.clients.blacklist_blocks_new_reservations` — même
+        // toggle que pour les réservations. Un directeur peut passer outre.
+        if (!empty($data['customer_id']) && !$isDirectorLevel) {
+            $customer = \App\Models\Customer::find($data['customer_id']);
+            if ($customer && (bool) $customer->is_blacklisted) {
+                $companyId = $data['company_id'] ?? optional($request->user())->company_id;
+                $raw = $companyId
+                    ? (string) \App\Models\CompanySetting::where('company_id', $companyId)
+                        ->where('group', 'clients')
+                        ->where('key', 'blacklist_blocks_new_reservations')
+                        ->value('value')
+                    : '1';
+                $blocks = $raw === '' || $raw === null ? true : !in_array($raw, ['0', 'false', 'no'], true);
+                if ($blocks) {
+                    return ApiResponse::error(
+                        'Ce client est sur liste noire — création de contrat refusée. Un directeur peut passer outre.',
+                        422,
+                        ['customer_id' => ['blacklisted']],
+                    );
+                }
+            }
+        }
+
         /** @var Contract $c */
         $c = DB::transaction(function () use ($data, $request) {
             $c = new Contract;

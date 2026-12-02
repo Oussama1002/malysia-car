@@ -210,6 +210,69 @@ export const PaymentsPage: React.FC = () => {
               </option>
             ))}
           </select>
+          <select
+            className="df-input"
+            value={filters.payment_type ?? ''}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                payment_type: (e.target.value || undefined) as PaymentType | undefined,
+                page: 1,
+              }))
+            }
+          >
+            <option value="">Type: tous</option>
+            {(Object.entries(PAYMENT_TYPE_LABEL) as [PaymentType, string][]).map(([k, l]) => (
+              <option key={k} value={k}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <select
+            className="df-input"
+            value={filters.payment_direction ?? ''}
+            onChange={(e) =>
+              setFilters((f) => ({
+                ...f,
+                payment_direction: (e.target.value || undefined) as 'incoming' | 'outgoing' | undefined,
+                page: 1,
+              }))
+            }
+          >
+            <option value="">Sens: tous</option>
+            <option value="incoming">Entrant</option>
+            <option value="outgoing">Sortant</option>
+          </select>
+          <div className="flex items-center gap-2">
+            <label className="whitespace-nowrap text-xs font-semibold text-slate-600">Du</label>
+            <input
+              type="date"
+              className="df-input"
+              value={filters.from ?? ''}
+              onChange={(e) =>
+                setFilters((f) => ({
+                  ...f,
+                  from: e.target.value || undefined,
+                  page: 1,
+                }))
+              }
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="whitespace-nowrap text-xs font-semibold text-slate-600">Au</label>
+            <input
+              type="date"
+              className="df-input"
+              value={filters.to ?? ''}
+              onChange={(e) =>
+                setFilters((f) => ({
+                  ...f,
+                  to: e.target.value || undefined,
+                  page: 1,
+                }))
+              }
+            />
+          </div>
         </div>
       </div>
 

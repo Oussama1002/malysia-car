@@ -43,9 +43,13 @@ class CustomerBalanceController extends Controller
             ->whereNotIn('status', ['cancelled', 'closed', 'draft'])
             ->get();
         $reservationTotal = (float) $activeReservations->sum('estimated_price');
+        // La franchise d'assurance est consignée à part : l'inclure ici
+        // sous-estime ce que le client doit encore sur sa location. Un
+        // paiement « reversed » (chèque rejeté) n'est plus de l'argent reçu.
         $reservationPayments = (float) Payment::where('customer_id', $customer->id)
             ->whereNotNull('reservation_id')
-            ->where('status', '!=', 'refunded')
+            ->whereNotIn('status', ['refunded', 'reversed'])
+            ->where(fn ($q) => $q->whereNull('payment_type')->orWhere('payment_type', '!=', 'caution'))
             ->sum('amount');
         $reservationDue = max(0, $reservationTotal - $reservationPayments);
 

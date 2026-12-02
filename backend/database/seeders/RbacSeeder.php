@@ -164,6 +164,7 @@ class RbacSeeder extends Seeder
             ['payments.create', 'finance', 'Saisir un paiement'],
             ['payments.allocate', 'finance', 'Affecter un paiement'],
             ['payments.unallocate', 'finance', 'Retirer une affectation'],
+            ['payments.cheque_status', 'finance', 'Mettre à jour le statut d\'un chèque (encaissé / rejeté)'],
             ['customer_balance.view', 'finance', 'Voir solde client'],
             ['treasury.view', 'finance', 'Voir trésorerie'],
             ['treasury.manage', 'finance', 'Gérer comptes bancaires'],
@@ -281,7 +282,7 @@ class RbacSeeder extends Seeder
 
         // Granular permission bundles per role
         $finance_read = ['invoices.view', 'payments.view', 'customer_balance.view', 'treasury.view', 'accounting.accounts.view', 'accounting.journals.view', 'accounting.entries.view', 'accounting.reports.view', 'taxes.view', 'fiscal_years.view', 'fixed_assets.view'];
-        $finance_write = ['invoices.create', 'invoices.update', 'invoices.delete', 'invoices.issue', 'invoices.cancel', 'invoices.generate_from_contract', 'payments.create', 'payments.allocate', 'payments.unallocate', 'treasury.manage', 'treasury.import', 'treasury.match', 'accounting.accounts.manage', 'accounting.journals.manage', 'accounting.entries.manage', 'accounting.entries.post', 'accounting.entries.cancel', 'accounting.bridge.run', 'taxes.manage', 'fiscal_years.manage', 'fiscal_years.close', 'fixed_assets.manage', 'fixed_assets.dispose', 'fixed_assets.depreciate'];
+        $finance_write = ['invoices.create', 'invoices.update', 'invoices.delete', 'invoices.issue', 'invoices.cancel', 'invoices.generate_from_contract', 'payments.create', 'payments.allocate', 'payments.unallocate', 'payments.cheque_status', 'treasury.manage', 'treasury.import', 'treasury.match', 'accounting.accounts.manage', 'accounting.journals.manage', 'accounting.entries.manage', 'accounting.entries.post', 'accounting.entries.cancel', 'accounting.bridge.run', 'taxes.manage', 'fiscal_years.manage', 'fiscal_years.close', 'fixed_assets.manage', 'fixed_assets.dispose', 'fixed_assets.depreciate'];
 
         $fleet_read = ['vehicles.view', 'vehicles.view_history', 'vehicles.view_profitability', 'maintenance.view', 'repairs.view', 'accidents.view', 'reservations.view'];
         $fleet_write = ['vehicles.create', 'vehicles.update', 'vehicles.delete', 'vehicles.upload_photo', 'vehicles.upload_document', 'documents.upload', 'documents.delete', 'maintenance.manage', 'maintenance.event_create', 'odometer.create', 'repairs.manage', 'accidents.manage', 'accidents.transition', 'reservations.create', 'reservations.create_mission'];

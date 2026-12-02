@@ -12,6 +12,10 @@ export const CreditAnalysisPage: React.FC = () => {
   const { session } = useAuthSession();
   const [q, setQ] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
+  const [rejectNote, setRejectNote] = useState('');
+  const [actionError, setActionError] = useState<string | null>(null);
   const cases = useQuery({ queryKey: queryKeys.credit.cases, queryFn: async () => creditApi.list() });
   const isDirectorLevel = ['ADMIN', 'DIRECTEUR'].includes(session?.user.role ?? '');
 
@@ -46,8 +50,32 @@ export const CreditAnalysisPage: React.FC = () => {
         director_override: override,
       }),
     onSuccess: () => {
+      setActionError(null);
       void qc.invalidateQueries({ queryKey: queryKeys.credit.cases });
       void qc.invalidateQueries({ queryKey: ['credit', 'latest-score', selectedId] });
+    },
+    onError: (e: unknown) => {
+      setActionError(e instanceof Error ? e.message : 'Erreur lors de la validation.');
+    },
+  });
+
+  const rejectMut = useMutation({
+    mutationFn: () =>
+      creditApi.decision(selectedId!, {
+        decision: 'rejected',
+        rejection_reason: rejectReason || undefined,
+        note: rejectNote || undefined,
+      }),
+    onSuccess: () => {
+      setActionError(null);
+      setRejectOpen(false);
+      setRejectReason('');
+      setRejectNote('');
+      void qc.invalidateQueries({ queryKey: queryKeys.credit.cases });
+      void qc.invalidateQueries({ queryKey: ['credit', 'latest-score', selectedId] });
+    },
+    onError: (e: unknown) => {
+      setActionError(e instanceof Error ? e.message : 'Erreur lors du refus.');
     },
   });
 
@@ -84,15 +112,76 @@ export const CreditAnalysisPage: React.FC = () => {
               {scoreMut.isPending ? 'Calcul…' : 'Calculer score'}
             </button>
             <button type="button" className="df-btn df-btn--ghost text-xs" disabled={!selectedId || approveMut.isPending} onClick={() => approveMut.mutate(false)}>
-              Valider et creer contrat
+              Valider et créer contrat
             </button>
             {isDirectorLevel && (
               <button type="button" className="df-btn df-btn--ghost text-xs" disabled={!selectedId || approveMut.isPending} onClick={() => approveMut.mutate(true)}>
                 Override directeur
               </button>
             )}
+            <button
+              type="button"
+              className="df-btn df-btn--ghost text-xs text-rose-700 hover:bg-rose-50"
+              disabled={!selectedId || rejectMut.isPending}
+              onClick={() => { setActionError(null); setRejectOpen((v) => !v); }}
+            >
+              Rejeter
+            </button>
           </div>
         </div>
+        {actionError && (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+            {actionError}
+          </div>
+        )}
+        {rejectOpen && selectedId && (
+          <div className="space-y-3 rounded-xl border border-rose-200 bg-rose-50/40 p-4">
+            <div className="text-xs font-black uppercase tracking-wider text-rose-700">Refuser le dossier</div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Motif du refus</label>
+              <select
+                className="df-input text-xs"
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+              >
+                <option value="">— Choisir —</option>
+                <option value="score_insuffisant">Score insuffisant</option>
+                <option value="revenus_insuffisants">Revenus insuffisants</option>
+                <option value="kyc_incomplet">KYC incomplet</option>
+                <option value="blacklist">Client sur liste noire</option>
+                <option value="endettement_eleve">Endettement élevé</option>
+                <option value="autre">Autre</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-slate-600">Note analyste</label>
+              <textarea
+                className="df-input w-full text-xs"
+                rows={3}
+                placeholder="Contexte libre (visible dans l'audit)."
+                value={rejectNote}
+                onChange={(e) => setRejectNote(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                className="df-btn df-btn--primary bg-rose-600 text-xs hover:bg-rose-700"
+                disabled={rejectMut.isPending || !rejectReason}
+                onClick={() => rejectMut.mutate()}
+              >
+                {rejectMut.isPending ? 'Envoi…' : 'Confirmer le refus'}
+              </button>
+              <button
+                type="button"
+                className="df-btn df-btn--ghost text-xs"
+                onClick={() => setRejectOpen(false)}
+              >
+                Annuler
+              </button>
+            </div>
+          </div>
+        )}
 
         {!selectedId ? (
           <p className="text-sm text-slate-500">Selectionnez un dossier pour afficher le score detaille et l'historique.</p>

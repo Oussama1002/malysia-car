@@ -132,7 +132,7 @@ class PaymentController extends Controller
             'branch_id' => ['nullable', 'uuid'],
             'bank_account_id' => ['nullable', 'uuid'],
             'payment_method' => ['required', 'in:cash,bank_transfer,check,card,compensation,wallet'],
-            'payment_type' => ['nullable', 'string', 'in:avance,paiement_location,solde,caution,penalite,utilisation_avoir'],
+            'payment_type' => ['nullable', 'string', 'in:avance,acompte,paiement_location,solde,caution,penalite,utilisation_avoir'],
             'payment_direction' => ['nullable', 'in:incoming,outgoing'],
             'amount' => ['required', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'size:3'],
@@ -256,6 +256,121 @@ class PaymentController extends Controller
         );
 
         return ApiResponse::success($payment->fresh(['allocations.invoice', 'allocations.installment']));
+    }
+
+    /**
+     * POST /payments/{payment}/cheque-status
+     *
+     * Marque un paiement par chèque comme « encaissé » (cleared) ou
+     * « rejeté » (bounced). Le rejet renverse le paiement : status passe
+     * à `reversed`, les affectations sont libérées, et le numéro de
+     * chèque redevient disponible via le ChequeRegistry (qui exclut déjà
+     * `reversed` de son index). Le cas « encaissé » ne change pas le
+     * statut du paiement mais consigne la date d'encaissement.
+     *
+     * N'accepte que des paiements dont `payment_method = 'check'`.
+     */
+    public function updateChequeStatus(Request $request, Payment $payment): JsonResponse
+    {
+        if ($payment->payment_method !== 'check') {
+            return ApiResponse::error(
+                'Ce paiement n\'est pas un chèque.',
+                422,
+                ['payment_method' => [$payment->payment_method]],
+            );
+        }
+
+        $data = $request->validate([
+            'cheque_status' => ['required', 'in:pending,cleared,bounced'],
+            'cashed_at' => ['nullable', 'date'],
+            'bounce_reason' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $before = [
+            'cheque_status' => $payment->cheque_status,
+            'status' => $payment->status,
+            'cheque_cashed_at' => optional($payment->cheque_cashed_at)->toIso8601String(),
+            'cheque_bounce_reason' => $payment->cheque_bounce_reason,
+        ];
+
+        DB::transaction(function () use ($payment, $data) {
+            $payment->cheque_status = $data['cheque_status'];
+
+            if ($data['cheque_status'] === 'cleared') {
+                $payment->cheque_cashed_at = $data['cashed_at'] ?? now();
+                $payment->cheque_bounce_reason = null;
+                // Un chèque encaissé confirme simplement l'entrée de
+                // trésorerie — on laisse le statut du paiement tel qu'il
+                // était (généralement `received`).
+            } elseif ($data['cheque_status'] === 'bounced') {
+                $payment->cheque_cashed_at = null;
+                $payment->cheque_bounce_reason = $data['bounce_reason'] ?? null;
+                $payment->status = 'reversed';
+                // Chèque rejeté : on détache ses affectations et on
+                // rafraîchit les factures touchées pour que leur solde
+                // remonte. Le ChequeRegistry réexclut déjà `reversed`.
+                $touchedInvoiceIds = $payment->allocations()->pluck('invoice_id')->filter()->unique()->all();
+                $payment->allocations()->delete();
+                $payment->amount_allocated = 0;
+                $payment->amount_unallocated = (float) $payment->amount;
+                foreach ($touchedInvoiceIds as $invoiceId) {
+                    if ($invoice = Invoice::find($invoiceId)) {
+                        $invoice->refreshPaymentStatus();
+                    }
+                }
+            } else {
+                // pending : on repasse à l'état de départ, utile pour
+                // corriger une saisie précipitée.
+                $payment->cheque_cashed_at = null;
+                $payment->cheque_bounce_reason = null;
+                if ($payment->status === 'reversed') {
+                    $payment->status = 'received';
+                    $payment->amount_unallocated = (float) $payment->amount - (float) $payment->amount_allocated;
+                }
+            }
+            $payment->save();
+        });
+
+        $payment = $payment->fresh(['allocations']);
+
+        $after = [
+            'cheque_status' => $payment->cheque_status,
+            'status' => $payment->status,
+            'cheque_cashed_at' => optional($payment->cheque_cashed_at)->toIso8601String(),
+            'cheque_bounce_reason' => $payment->cheque_bounce_reason,
+        ];
+
+        AuditLogger::financialAction(
+            action: $data['cheque_status'] === 'bounced'
+                ? 'payment_cheque_bounced'
+                : ($data['cheque_status'] === 'cleared' ? 'payment_cheque_cleared' : 'payment_cheque_pending'),
+            subject: $payment,
+            user: $request->user(),
+            request: $request,
+            label: match ($data['cheque_status']) {
+                'bounced' => 'Chèque rejeté',
+                'cleared' => 'Chèque encaissé',
+                default => 'Chèque remis en attente',
+            },
+            before: $before,
+            after: $after,
+        );
+
+        if ($data['cheque_status'] === 'bounced') {
+            $this->notifications->notifyRoles(
+                roleCodes: ['COMPTABLE', 'DIRECTEUR', 'ADMIN', 'CONTENTIEUX'],
+                category: 'payment.cheque_bounced',
+                title: 'Chèque rejeté',
+                body: 'Chèque '.$payment->payment_number.' rejeté — paiement renversé.',
+                module: 'finance',
+                priority: 'high',
+                customerId: $payment->customer_id,
+                entity: $payment,
+                linkUrl: '/finance/payments',
+            );
+        }
+
+        return ApiResponse::success($payment);
     }
 
     public function removeAllocation(PaymentAllocation $allocation): JsonResponse

@@ -9,6 +9,7 @@ use App\Models\BankTransaction;
 use App\Models\ContractInstallment;
 use App\Models\Invoice;
 use App\Models\Payment;
+use App\Services\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -129,6 +130,15 @@ class TreasuryController extends Controller
             BankAccount::where('id', '!=', $account->id)->update(['is_primary' => false]);
         }
 
+        AuditLogger::financialAction(
+            action: 'bank_account_created',
+            subject: $account,
+            user: $request->user(),
+            request: $request,
+            label: 'Compte bancaire créé',
+            after: ['account_name' => $account->account_name, 'bank_name' => $account->bank_name],
+        );
+
         return ApiResponse::success($account, null, null, 201);
     }
 
@@ -147,19 +157,44 @@ class TreasuryController extends Controller
             'is_primary' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string'],
         ]);
+        $before = $bankAccount->only(['account_name', 'bank_name', 'iban', 'is_active', 'is_primary', 'current_balance']);
         $bankAccount->fill($data)->save();
         if (! empty($data['is_primary'])) {
             BankAccount::where('id', '!=', $bankAccount->id)->update(['is_primary' => false]);
         }
 
+        AuditLogger::financialAction(
+            action: 'bank_account_updated',
+            subject: $bankAccount,
+            user: $request->user(),
+            request: $request,
+            label: 'Compte bancaire modifié',
+            before: $before,
+            after: $bankAccount->fresh()->only(['account_name', 'bank_name', 'iban', 'is_active', 'is_primary', 'current_balance']),
+        );
+
         return ApiResponse::success($bankAccount->fresh());
     }
 
-    public function destroyAccount(BankAccount $bankAccount): JsonResponse
+    public function destroyAccount(Request $request, BankAccount $bankAccount): JsonResponse
     {
+        $snapshot = $bankAccount->only(['id', 'account_name', 'bank_name', 'iban']);
+        $accountId = $bankAccount->id;
         $bankAccount->delete();
 
-        return ApiResponse::message('Bank account archived');
+        AuditLogger::record(
+            action: 'bank_account_deleted',
+            user: $request->user(),
+            entityType: 'bank_account',
+            entityId: $accountId,
+            before: $snapshot,
+            module: 'finance',
+            legal: true,
+            request: $request,
+            label: 'Compte bancaire supprimé',
+        );
+
+        return ApiResponse::message('Bank account deleted');
     }
 
     // ==================================================================
@@ -228,6 +263,15 @@ class TreasuryController extends Controller
             }
         });
 
+        AuditLogger::financialAction(
+            action: 'bank_statement_imported',
+            subject: $bankAccount,
+            user: $request->user(),
+            request: $request,
+            label: 'Relevé bancaire importé',
+            after: ['batch_id' => $batchId, 'count' => count($created)],
+        );
+
         return ApiResponse::success([
             'batch_id' => $batchId,
             'created_count' => count($created),
@@ -241,6 +285,11 @@ class TreasuryController extends Controller
             'payment_id' => ['nullable', 'uuid'],
             'action' => ['required', 'in:match,ignore,unmatch'],
         ]);
+
+        $before = [
+            'reconciliation_status' => $transaction->reconciliation_status,
+            'matched_payment_id' => $transaction->matched_payment_id,
+        ];
 
         if ($data['action'] === 'ignore') {
             $transaction->reconciliation_status = 'ignored';
@@ -256,6 +305,23 @@ class TreasuryController extends Controller
             $transaction->reconciliation_status = 'matched';
         }
         $transaction->save();
+
+        AuditLogger::financialAction(
+            action: 'bank_transaction_'.$data['action'].'ed',
+            subject: $transaction,
+            user: $request->user(),
+            request: $request,
+            label: match ($data['action']) {
+                'match' => 'Transaction bancaire rapprochée',
+                'ignore' => 'Transaction bancaire ignorée',
+                'unmatch' => 'Rapprochement annulé',
+            },
+            before: $before,
+            after: [
+                'reconciliation_status' => $transaction->reconciliation_status,
+                'matched_payment_id' => $transaction->matched_payment_id,
+            ],
+        );
 
         return ApiResponse::success($transaction);
     }

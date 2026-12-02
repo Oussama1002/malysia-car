@@ -160,6 +160,7 @@ export interface Payment {
 export interface PaymentListParams {
   status?: PaymentStatus;
   payment_method?: PaymentMethod;
+  payment_type?: PaymentType;
   payment_direction?: 'incoming' | 'outgoing';
   customer_id?: string;
   branch_id?: string;

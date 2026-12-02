@@ -325,31 +325,39 @@ class DashboardController extends Controller
     {
         [$from, $to] = $this->dateRange($request);
 
+        // Les onglets 30j/90j/YTD scopent chaque requête sur `created_at`.
+        // Sans ce filtre, basculer d'onglet rejouait exactement la même
+        // requête et le chiffre ne bougeait pas — la fenêtre était cosmétique.
         // Arrears by stage
         $arrearsByStage = DB::table('arrears_cases')
+            ->whereBetween('created_at', [$from, $to])
             ->select('stage', DB::raw('COUNT(*) as cnt'), DB::raw('SUM(total_overdue) as overdue'))
             ->groupBy('stage')
             ->get();
 
         $arrearsTotal = DB::table('arrears_cases')
+            ->whereBetween('created_at', [$from, $to])
             ->whereNotIn('stage', ['closed'])
             ->selectRaw('COUNT(*) as cnt, SUM(total_overdue) as overdue, SUM(total_recovered) as recovered')
             ->first();
 
         // Credit by decision status (schema: decision_status — expose as `status` for API stability)
         $creditByStatus = DB::table('credit_applications')
+            ->whereBetween('created_at', [$from, $to])
             ->selectRaw('decision_status as status, COUNT(*) as cnt')
             ->groupBy('decision_status')
             ->get();
 
         // Legal cases
         $legalByStatus = DB::table('legal_cases')
+            ->whereBetween('created_at', [$from, $to])
             ->select('status', DB::raw('COUNT(*) as cnt'), DB::raw('SUM(claimed_amount) as amount'))
             ->groupBy('status')
             ->get();
 
         // Repossession orders
         $repoOrders = DB::table('repossession_orders')
+            ->whereBetween('created_at', [$from, $to])
             ->select('status', DB::raw('COUNT(*) as cnt'))
             ->groupBy('status')
             ->get();

@@ -154,6 +154,30 @@ class ReservationController extends Controller
             return ApiResponse::error('Un véhicule est requis.', 422);
         }
 
+        // Garde liste noire. Un client blacklisté ne peut pas ouvrir une
+        // nouvelle réservation quand `settings.clients.blacklist_blocks_new_reservations`
+        // est actif (défaut : actif — c'est la règle métier d'AGENTS.md §5.1
+        // et la cohérence avec la décision crédit, qui bloque déjà).
+        $customer = \App\Models\Customer::find($data['customer_id']);
+        if ($customer && (bool) $customer->is_blacklisted) {
+            $companyId = optional($request->user())->company_id;
+            $raw = $companyId
+                ? (string) \App\Models\CompanySetting::where('company_id', $companyId)
+                    ->where('group', 'clients')
+                    ->where('key', 'blacklist_blocks_new_reservations')
+                    ->value('value')
+                : '1';
+            // Vide / absent = règle métier par défaut (ON). '0' explicite éteint.
+            $blocks = $raw === '' || $raw === null ? true : !in_array($raw, ['0', 'false', 'no'], true);
+            if ($blocks) {
+                return ApiResponse::error(
+                    'Ce client est sur liste noire — nouvelle réservation refusée.',
+                    422,
+                    ['customer_id' => ['blacklisted']],
+                );
+            }
+        }
+
         $r = DB::transaction(function () use ($data, $request, $isDraft, $candidateIds) {
             $startAt = Carbon::parse($data['desired_start_at']);
             $endAt = Carbon::parse($data['desired_end_at']);

@@ -22,13 +22,18 @@ const STAGES: ArrearsStage[] = ['new', 'reminder_1', 'reminder_2', 'formal_notic
 export const ArrearsDashboardPage: React.FC = () => {
   const qc = useQueryClient();
   const [stageFilter, setStageFilter] = useState<ArrearsStage | ''>('');
+  const [bucketFilter, setBucketFilter] = useState<'' | '0-30' | '31-60' | '61-90' | '90+'>('');
   const [search, setSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const casesQ = useQuery({
-    queryKey: ['arrears', 'cases', { stageFilter, search }],
-    queryFn: () => listArrearsCases({ stage: stageFilter || undefined, search: search || undefined }),
+    queryKey: ['arrears', 'cases', { stageFilter, bucketFilter, search }],
+    queryFn: () => listArrearsCases({
+      stage: stageFilter || undefined,
+      bucket: bucketFilter || undefined,
+      search: search || undefined,
+    }),
   });
 
   const invalidate = () => qc.invalidateQueries({ queryKey: ['arrears', 'cases'] });
@@ -86,6 +91,26 @@ export const ArrearsDashboardPage: React.FC = () => {
             onClick={() => setStageFilter(s)}
           >
             {ARREARS_STAGE_LABEL[s]}
+          </button>
+        ))}
+      </div>
+
+      {/* Buckets d'ancienneté : combinables au filtre de phase ci-dessus. */}
+      <div className="flex flex-wrap gap-2">
+        <span className="self-center text-xs font-bold uppercase tracking-wider text-slate-500">Ancienneté</span>
+        <button
+          className={`df-btn text-xs ${bucketFilter === '' ? 'df-btn--primary' : 'df-btn--ghost'}`}
+          onClick={() => setBucketFilter('')}
+        >
+          Toutes
+        </button>
+        {(['0-30', '31-60', '61-90', '90+'] as const).map((b) => (
+          <button
+            key={b}
+            className={`df-btn text-xs ${bucketFilter === b ? 'df-btn--primary' : 'df-btn--ghost'}`}
+            onClick={() => setBucketFilter(b)}
+          >
+            {b === '90+' ? '> 90 j' : `${b} j`}
           </button>
         ))}
       </div>

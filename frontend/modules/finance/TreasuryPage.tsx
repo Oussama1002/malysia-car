@@ -15,6 +15,14 @@ import { EmptyState } from '@/modules/shared/components/EmptyState';
 import { KpiCard } from '@/modules/shared/components/KpiCard';
 import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 
+/** Les statuts de rapprochement sortent en anglais côté backend —
+ *  on les traduit au rendu pour respecter la règle UI française. */
+const RECONCILIATION_LABEL: Record<string, string> = {
+  matched: 'Rapproché',
+  unmatched: 'Non rapproché',
+  ignored: 'Ignoré',
+};
+
 export const TreasuryPage: React.FC = () => {
   const qc = useQueryClient();
   const [createOpen, setCreateOpen] = useState(false);
@@ -285,7 +293,7 @@ const BankTransactionsPanel: React.FC<{ account: BankAccount }> = ({ account }) 
                 </td>
                 <td>
                   <StatusBadge
-                    label={t.reconciliation_status}
+                    label={RECONCILIATION_LABEL[t.reconciliation_status] ?? t.reconciliation_status}
                     tone={t.reconciliation_status === 'matched' ? 'success' : t.reconciliation_status === 'ignored' ? 'default' : 'warning'}
                   />
                 </td>

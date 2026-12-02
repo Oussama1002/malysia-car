@@ -44,6 +44,19 @@ class ArrearsCaseController extends Controller
             });
         }
 
+        // Filtre par tranche de retard : 0-30, 31-60, 61-90, 90+ jours.
+        // L'UI envoie `bucket` en chip ; sans ça la liste était triable
+        // mais pas filtrable par âge de l'impayé.
+        if ($bucket = $request->query('bucket')) {
+            match ((string) $bucket) {
+                '0-30' => $q->whereBetween('days_overdue', [0, 30]),
+                '31-60' => $q->whereBetween('days_overdue', [31, 60]),
+                '61-90' => $q->whereBetween('days_overdue', [61, 90]),
+                '90+' => $q->where('days_overdue', '>', 90),
+                default => null,
+            };
+        }
+
         $per = min(100, max(1, (int) $request->query('per_page', 25)));
 
         // Sidebar badge: dossiers d'impayés ouverts = résolution encore "pending".
