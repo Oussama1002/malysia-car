@@ -97,6 +97,10 @@ export const BranchDetailPage: React.FC = () => {
 
       <section>
         <Card title={`Flotte (${branch.vehicles_count})`}>
+          <p className="mb-3 text-xs text-slate-500">
+            Un véhicule apparaît ici quand son agence est renseignée sur sa fiche Flotte.
+            Pour en rattacher d'autres : <Link className="font-bold text-indigo-600 hover:underline" to="/fleet">ouvrir la Flotte</Link> → fiche véhicule → Agence.
+          </p>
           {branch.vehicles.length === 0 ? (
             <p className="text-sm text-slate-500">Aucun véhicule affecté à cette agence.</p>
           ) : (

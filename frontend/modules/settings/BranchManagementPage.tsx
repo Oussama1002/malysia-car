@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createBranch, deleteBranch, listBranches, updateBranch, type Branch } from '@/services/adminApi';
 import { useAuthSession } from '@/modules/auth/AuthContext';
@@ -11,6 +11,7 @@ import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { ConfirmModal } from '@/modules/shared/components/ConfirmModal';
 
 export const BranchManagementPage: React.FC = () => {
+  const navigate = useNavigate();
   const { session } = useAuthSession();
   const qc = useQueryClient();
   const q = useQuery({
@@ -106,6 +107,7 @@ export const BranchManagementPage: React.FC = () => {
         loading={q.isLoading}
         rows={rows}
         rowKey={(r) => r.id}
+        onRowClick={(r) => navigate(`/settings/branches/${r.id}`)}
         emptyTitle="Aucune agence"
         columns={[
           {
