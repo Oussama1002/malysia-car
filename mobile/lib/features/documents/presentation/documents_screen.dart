@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/router/back_nav.dart';
 import '../../../core/widgets/module_scaffold.dart';
 import '../data/document_dto.dart';
 import '../data/documents_repo.dart';
@@ -37,6 +38,7 @@ class DocumentsScreen extends ConsumerWidget {
                   title: 'Centre documentaire',
                   subtitle:
                       'Un module par bibliothèque. Ouvrez une tuile pour parcourir les fichiers d\'une entité seule.',
+                  onBack: () => goBackOrHome(context),
                 ),
                 const SizedBox(height: 14),
                 allAsync.when(
@@ -122,13 +124,15 @@ class _ModuleGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final totals = <String, int>{};
     for (final d in all) {
-      final k = d.entityType.isEmpty ? 'other' : d.entityType;
+      final raw = d.entityType ?? '';
+      final k = raw.isEmpty ? 'other' : raw;
       totals[k] = (totals[k] ?? 0) + 1;
     }
     final expiring = <String, int>{};
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     for (final d in all) {
-      final k = d.entityType.isEmpty ? 'other' : d.entityType;
+      final raw = d.entityType ?? '';
+      final k = raw.isEmpty ? 'other' : raw;
       final exp = d.expiryDate;
       if (exp == null) continue;
       if (exp.millisecondsSinceEpoch - nowMs < 30 * 24 * 60 * 60 * 1000) {
