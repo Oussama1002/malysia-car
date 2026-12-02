@@ -414,10 +414,11 @@ class _DocCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 2),
                 Text(
-                  [
-                    if (doc.category.isNotEmpty) doc.category,
-                    doc.source,
-                  ].join(' · '),
+                  <String>[
+                    if ((doc.category ?? '').isNotEmpty)
+                      _categoryFr(doc.category ?? ''),
+                    _sourceFr(doc.source),
+                  ].where((s) => s.isNotEmpty).join(' · '),
                   style: TextStyle(
                       fontSize: 11,
                       color: cs.onSurface.withOpacity(0.6)),
@@ -544,3 +545,51 @@ const _modules = <_ModuleMeta>[
     color: Color(0xFF06B6D4),
   ),
 ];
+
+/// French labels for the document categories we know about.
+const _categoryFrMap = <String, String>{
+  'cin': 'CIN',
+  'passport': 'Passeport',
+  'driving_license': 'Permis de conduire',
+  'vehicle_registration': 'Carte grise',
+  'rental_contract': 'Contrat de location',
+  'proof_of_address': 'Justificatif de domicile',
+  'payslip': 'Fiche de paie',
+  'identity_document': "Pièce d'identité",
+  'insurance': 'Assurance',
+  'general': 'Document',
+  'technical_inspection': 'Visite technique',
+  'vignette': 'Vignette',
+  'carte_grise': 'Carte grise',
+  'tax_sticker': 'Vignette',
+  'rib': 'RIB',
+  'income_proof': 'Justificatif de revenus',
+  'address_proof': 'Justificatif de domicile',
+  'financial_statements': 'Bilans financiers',
+  'rc_cert': 'Attestation RC',
+  'ice_cert': 'Attestation ICE',
+  'cnss_cert': 'Attestation CNSS',
+  'invoice': 'Facture',
+  'receipt': 'Reçu',
+  'contract_pdf': 'Contrat (PDF)',
+  'invoice_pdf': 'Facture (PDF)',
+  'accident_report': 'Constat d\'accident',
+};
+
+String _categoryFr(String code) {
+  if (code.isEmpty) return '';
+  return _categoryFrMap[code] ?? code.replaceAll('_', ' ');
+}
+
+String _sourceFr(String code) {
+  switch (code.toLowerCase()) {
+    case 'upload':
+      return 'Téléversé';
+    case 'generated':
+      return 'Généré';
+    case '':
+      return '';
+    default:
+      return code;
+  }
+}

@@ -367,7 +367,7 @@ const DocumentLine: React.FC<{ doc: DocumentCenterItem }> = ({ doc }) => (
     <div>
       <div className="text-sm font-semibold text-slate-900">{doc.title}</div>
       <div className="text-xs text-slate-500">
-        {doc.category ?? '—'} · {doc.source}
+        {categoryFr(doc.category)} · {sourceFr(doc.source)}
       </div>
     </div>
     <div className="flex items-center gap-2 text-xs">
@@ -388,6 +388,55 @@ function entityLink(entityType: string, entityId: string): string {
   if (entityType === 'reservation') return `/reservations/${entityId}`;
   if (entityType === 'invoice') return `/finance/invoices/${entityId}`;
   return '/dashboard';
+}
+
+/** French labels for document categories, aligned with EntityDocuments. */
+const CATEGORY_FR: Record<string, string> = {
+  cin: 'CIN',
+  passport: 'Passeport',
+  driving_license: 'Permis de conduire',
+  vehicle_registration: 'Carte grise',
+  rental_contract: 'Contrat de location',
+  proof_of_address: 'Justificatif de domicile',
+  payslip: 'Fiche de paie',
+  identity_document: "Pièce d'identité",
+  insurance: 'Assurance',
+  general: 'Document',
+  // Catégories côté véhicule / contrat
+  technical_inspection: 'Visite technique',
+  vignette: 'Vignette',
+  carte_grise: 'Carte grise',
+  tax_sticker: 'Vignette',
+  rib: 'RIB',
+  income_proof: 'Justificatif de revenus',
+  address_proof: 'Justificatif de domicile',
+  financial_statements: 'Bilans financiers',
+  rc_cert: 'Attestation RC',
+  ice_cert: 'Attestation ICE',
+  cnss_cert: 'Attestation CNSS',
+  invoice: 'Facture',
+  receipt: 'Reçu',
+  contract_pdf: 'Contrat (PDF)',
+  invoice_pdf: 'Facture (PDF)',
+  accident_report: 'Constat d\'accident',
+};
+function categoryFr(code: string | null | undefined): string {
+  if (!code) return '—';
+  return CATEGORY_FR[code] ?? code.replace(/_/g, ' ');
+}
+function sourceFr(code: string | null | undefined): string {
+  switch ((code ?? '').toLowerCase()) {
+    case 'upload':
+      return 'Téléversé';
+    case 'generated':
+      return 'Généré';
+    case '':
+    case null:
+    case undefined:
+      return '—';
+    default:
+      return String(code);
+  }
 }
 
 const SelectFilter: React.FC<{ label: string; value: string; onChange: (v: string) => void; options: string[] }> = ({ label, value, onChange, options }) => (
