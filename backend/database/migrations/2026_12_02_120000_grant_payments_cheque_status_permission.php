@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Ajoute la permission `payments.cheque_status` et la donne aux rôles
@@ -15,6 +14,10 @@ use Illuminate\Support\Str;
  * clic. Les tests `BouncedChequeTest` tombaient d'ailleurs sur une route
  * manquante avant ce lot.
  *
+ * La table `permissions` (créée en Phase 2) utilise un `bigIncrements`
+ * pour `id` et n'a pas de timestamps : on laisse MySQL remplir l'id et
+ * on n'envoie ni `created_at` ni `updated_at`.
+ *
  * Idempotent : on n'insère la permission et la paire role_permission que
  * si elles n'existent pas déjà.
  */
@@ -22,6 +25,8 @@ return new class extends Migration {
     private const CODE = 'payments.cheque_status';
 
     private const MODULE = 'finance';
+
+    private const ACTION = 'Payments cheque status';
 
     private const LABEL = 'Mettre à jour le statut d\'un chèque (encaissé / rejeté)';
 
@@ -31,15 +36,11 @@ return new class extends Migration {
     {
         $permId = DB::table('permissions')->where('code', self::CODE)->value('id');
         if (!$permId) {
-            $permId = (string) Str::uuid();
-            DB::table('permissions')->insert([
-                'id' => $permId,
+            $permId = DB::table('permissions')->insertGetId([
                 'code' => self::CODE,
                 'module_name' => self::MODULE,
-                'action_name' => 'Payments cheque status',
+                'action_name' => self::ACTION,
                 'description' => self::LABEL,
-                'created_at' => now(),
-                'updated_at' => now(),
             ]);
         }
 
