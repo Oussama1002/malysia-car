@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createBranch, deleteBranch, listBranches, updateBranch, type Branch } from '@/services/adminApi';
 import { useAuthSession } from '@/modules/auth/AuthContext';
@@ -11,6 +11,7 @@ import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { ConfirmModal } from '@/modules/shared/components/ConfirmModal';
 
 export const BranchManagementPage: React.FC = () => {
+  const navigate = useNavigate();
   const { session } = useAuthSession();
   const qc = useQueryClient();
   const q = useQuery({
@@ -106,6 +107,7 @@ export const BranchManagementPage: React.FC = () => {
         loading={q.isLoading}
         rows={rows}
         rowKey={(r) => r.id}
+        onRowClick={(r) => navigate(`/settings/branches/${r.id}`)}
         emptyTitle="Aucune agence"
         columns={[
           {
@@ -169,6 +171,12 @@ export const BranchManagementPage: React.FC = () => {
             header: '',
             render: (r) => (
               <div className="flex justify-end gap-1">
+                <Link
+                  to={`/settings/branches/${r.id}`}
+                  className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  Détails
+                </Link>
                 <button
                   className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!canManageBranches}

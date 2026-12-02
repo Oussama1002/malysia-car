@@ -345,6 +345,15 @@ class RbacSeeder extends Seeder
         $roleMatrix = [
             'ADMIN' => ['Administrateur système', '*'],
 
+            // Admin d'agence : toutes les permissions SAUF le catalogue global
+            // (rôles, agences, paramètres système). Son périmètre est borné
+            // par son affectation users.branch_id / user_branches.
+            'ADMIN_AGENCE' => ["Administrateur d'agence", array_values(array_diff(
+                array_column($permissions, 0),
+                ['manage_roles', 'roles.manage', 'roles.sync_permissions',
+                 'manage_branches', 'branches.manage', 'manage_settings']
+            ))],
+
             // Assistant(e) : tout sauf admin utilisateurs / rôles / paramètres.
             'ASSISTANT' => ['Assistant(e)', $assistant_full],
 

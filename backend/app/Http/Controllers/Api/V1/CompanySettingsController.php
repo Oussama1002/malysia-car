@@ -166,39 +166,38 @@ class CompanySettingsController extends Controller
         return ApiResponse::success(['group' => $group, 'settings' => $after]);
     }
 
+    /**
+     * Allowed keys per group — MUST mirror CompanySettingsPayload in
+     * frontend/services/companySettingsApi.ts (the DTO is the source of truth).
+     * Any key not listed here is silently dropped by updateAll/update, so an
+     * entry missing here = an UI field whose Save is discarded.
+     */
     private function allowedKeys(string $group): array
     {
         return match ($group) {
             'contracts' => [
-                'default_km_per_day',
                 'default_km_per_month',
                 'default_deposit_mad',
-                'default_payment_day',
+                'default_deposit_pct',
+                'default_expected_day',
                 'default_payment_terms',
-                'lld_min_days',
-                'lld_max_days',
-                'lcd_min_days',
-                'lcd_max_days',
-                'loa_min_days',
-                'loa_max_days',
-                'credit_min_days',
-                'credit_max_days',
-                'default_tax_rate',
-                'default_penalty_per_km',
-                'default_daily_rate_mad',
-                'default_monthly_rate_mad',
+                'approval_threshold_mad',
+                'default_penalty_per_day',
+                'contract_number_prefix',
+                'contract_number_padding',
+                'auto_generate_pdf',
                 // Comma-separated whitelist of contract types the wizard
                 // offers (LLD, LOCATION_COURTE, LOA, CREDIT_AUTO, VENTE_VO).
-                // Empty / unset = default (LLD + LOCATION_COURTE only), so a
-                // migrated DB without this key keeps the business rule the
-                // user asked for.
+                // Empty / unset = default (LLD + LOCATION_COURTE only).
                 'enabled_contract_types',
             ],
             'reservations' => [
-                'default_reservation_type',
-                'auto_confirm',
-                'max_reservation_days',
-                'min_reservation_hours',
+                'auto_cancel_hours',
+                'confirmation_lead_hours',
+                'allow_same_day_pickup',
+                'default_type',
+                'require_deposit',
+                'lld_threshold_months',
             ],
             'clients' => [
                 // Required documents — CSV of document codes that MUST be on
@@ -237,8 +236,155 @@ class CompanySettingsController extends Controller
                 'smtp_sender_name',
                 'smtp_from_address',
             ],
+            'invoicing' => [
+                'invoice_number_prefix',
+                'invoice_number_padding',
+                'default_tva_pct',
+                'default_net_days',
+                'due_date_source',
+                'legal_footer',
+                'currency_code',
+            ],
+            'payments' => [
+                'default_currency',
+                'accept_partial',
+                'cheque_grace_days',
+                'payment_number_prefix',
+            ],
+            'notifications' => [
+                'insurance_warning_days',
+                'tech_control_warning_days',
+                'vignette_warning_days',
+                'maintenance_warning_km',
+                'contract_expiry_warning_days',
+                'send_whatsapp_confirmation',
+                'send_email_reminders',
+            ],
+            'branding' => [
+                'company_display_name',
+                'company_ice',
+                'company_rc',
+                'company_if',
+                'company_cnss',
+                'default_language',
+                'timezone',
+            ],
+            'gps' => [
+                'provider',
+                'api_base_url',
+                'api_key',
+                'api_secret',
+                'account_id',
+                'refresh_interval_seconds',
+                'live_tracking_enabled',
+                'trip_recording_enabled',
+                'geofences_enabled',
+                'idle_alert_minutes',
+                'speed_alert_kmh',
+                'position_retention_days',
+            ],
             default => [],
         };
+    }
+
+    /**
+     * Defaults merged under the saved row-per-key values by CompanyDefaults.
+     * MUST mirror the TS DTO (CompanySettingsPayload) key-for-key so that a
+     * fresh install already honours sensible business values. All values are
+     * stored as strings in `company_settings.value` and cast at read sites.
+     *
+     * @return array<string, array<string, string>>
+     */
+    public static function defaults(): array
+    {
+        return [
+            'reservations' => [
+                'auto_cancel_hours' => '48',
+                'confirmation_lead_hours' => '24',
+                'allow_same_day_pickup' => '1',
+                'default_type' => 'LOCATION_COURTE',
+                'require_deposit' => '1',
+                'lld_threshold_months' => '3',
+            ],
+            'contracts' => [
+                'default_km_per_month' => '2500',
+                'default_deposit_mad' => '3000',
+                'default_deposit_pct' => '0',
+                'default_expected_day' => '1',
+                'default_payment_terms' => 'monthly',
+                'approval_threshold_mad' => '0',
+                'default_penalty_per_day' => '0',
+                'contract_number_prefix' => 'CT-',
+                'contract_number_padding' => '4',
+                'auto_generate_pdf' => '1',
+                'enabled_contract_types' => 'LLD,LOCATION_COURTE',
+            ],
+            'invoicing' => [
+                'invoice_number_prefix' => 'INV-',
+                'invoice_number_padding' => '4',
+                'default_tva_pct' => '20',
+                'default_net_days' => '30',
+                'due_date_source' => 'reservation_end',
+                'legal_footer' => '',
+                'currency_code' => 'MAD',
+            ],
+            'payments' => [
+                'default_currency' => 'MAD',
+                'accept_partial' => '1',
+                'cheque_grace_days' => '3',
+                'payment_number_prefix' => 'PAY-',
+            ],
+            'notifications' => [
+                'insurance_warning_days' => '30',
+                'tech_control_warning_days' => '30',
+                'vignette_warning_days' => '30',
+                'maintenance_warning_km' => '1000',
+                'contract_expiry_warning_days' => '15',
+                'send_whatsapp_confirmation' => '0',
+                'send_email_reminders' => '1',
+            ],
+            'branding' => [
+                'company_display_name' => '',
+                'company_ice' => '',
+                'company_rc' => '',
+                'company_if' => '',
+                'company_cnss' => '',
+                'default_language' => 'fr',
+                'timezone' => 'Africa/Casablanca',
+            ],
+            'gps' => [
+                'provider' => '',
+                'api_base_url' => '',
+                'api_key' => '',
+                'api_secret' => '',
+                'account_id' => '',
+                'refresh_interval_seconds' => '60',
+                'live_tracking_enabled' => '0',
+                'trip_recording_enabled' => '0',
+                'geofences_enabled' => '0',
+                'idle_alert_minutes' => '15',
+                'speed_alert_kmh' => '120',
+                'position_retention_days' => '90',
+            ],
+            'clients' => [
+                'required_documents_individual' => 'cin,driving_license',
+                'required_documents_entreprise' => 'rc_cert,ice_cert',
+                'min_client_age' => '21',
+                'min_driving_license_months' => '12',
+                'document_expiry_warning_days' => '30',
+                'require_compliance_before_contract' => '0',
+                'block_contract_if_documents_missing' => '0',
+                'require_second_driver_license' => '0',
+                'kyc_manual_approval_required' => '0',
+                'max_active_contracts_per_client' => '0',
+                'blacklist_blocks_new_reservations' => '1',
+                'customer_code_prefix' => 'CL',
+                'customer_code_padding' => '4',
+                'customer_code_auto_generate' => '1',
+                'default_customer_type' => 'individual',
+                'default_customer_language' => 'fr',
+            ],
+        ];
     }
 
     /**

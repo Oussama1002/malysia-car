@@ -177,7 +177,8 @@ class _ModulesDrawer extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final cs = Theme.of(context).colorScheme;
-    final role = ref.watch(currentUserProvider).valueOrNull?.role;
+    final user = ref.watch(currentUserProvider).valueOrNull;
+    final role = (user?.isAdmin ?? false) ? 'ADMIN' : user?.role;
     final modules = modulesForRole(role);
     return Drawer(
       backgroundColor: cs.surface,

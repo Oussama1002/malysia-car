@@ -16,6 +16,7 @@ return [
     // sert pour choisir le rôle dominant d'un compte multi-rôles.
     'app_roles' => [
         'ADMIN',
+        'ADMIN_AGENCE',   // administrateur d'une seule agence (scopé par users.branch_id)
         'ASSISTANT',      // power user : tout sauf admin utilisateurs / rôles / paramètres
         'DIRECTEUR',
         'ANALYSTE_CREDIT',

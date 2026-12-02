@@ -31,6 +31,8 @@ class UserResource extends JsonResource
             'avatar' => $attrs['avatar_path'] ?? $attrs['avatar'] ?? null,
             'status' => $attrs['status'] ?? 'active',
             'locale' => $attrs['locale'] ?? 'fr',
+            'login_window_start' => $this->timeFragment($attrs['login_window_start'] ?? null),
+            'login_window_end' => $this->timeFragment($attrs['login_window_end'] ?? null),
             'company_id' => $attrs['company_id'] ?? null,
             'branch_id' => $attrs['branch_id'] ?? null,
             'last_login_at' => optional($u->last_login_at)->toAtomString(),
@@ -49,5 +51,18 @@ class UserResource extends JsonResource
                 : null,
             'permissions' => $request->query('with_permissions') ? $u->permissionCodes() : null,
         ];
+    }
+
+    /** Normalise a TIME column into "HH:MM" for the UI (trims any date part). */
+    private function timeFragment(mixed $raw): ?string
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        $s = (string) $raw;
+        if (preg_match('/(\d{2}):(\d{2})/', $s, $m)) {
+            return $m[1].':'.$m[2];
+        }
+        return $s;
     }
 }

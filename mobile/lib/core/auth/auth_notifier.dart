@@ -178,10 +178,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   /// Traduit l'erreur HTTP en une phrase lisible pour un agent au comptoir.
+  /// On préfère TOUJOURS le message exact renvoyé par Laravel (compte
+  /// désactivé, plage de connexion…) au générique « email/mdp incorrect ».
   String _messageFrom(DioException e) {
     final status = e.response?.statusCode;
+    final backendMsg = _extractBackendMessage(e);
     if (status == 401 || status == 422) {
-      return 'Email ou mot de passe incorrect.';
+      return backendMsg ?? 'Email ou mot de passe incorrect.';
     }
     if (status == 429) {
       return 'Trop de tentatives. Patientez une minute.';
@@ -190,7 +193,28 @@ class AuthNotifier extends StateNotifier<AuthState> {
         e.type == DioExceptionType.receiveTimeout) {
       return 'Le serveur ne répond pas. Vérifiez la connexion.';
     }
-    return 'Connexion impossible pour le moment.';
+    return backendMsg ?? 'Connexion impossible pour le moment.';
+  }
+
+  /// Extrait le message métier de la réponse Laravel.
+  /// 422 : { "message": "...", "errors": { "email": ["..."] } }.
+  /// 401 : { "message": "..." }.
+  String? _extractBackendMessage(DioException e) {
+    final data = e.response?.data;
+    if (data is! Map) return null;
+    final errors = data['errors'];
+    if (errors is Map) {
+      for (final k in const ['email', 'password']) {
+        final v = errors[k];
+        if (v is List && v.isNotEmpty) {
+          final first = v.first?.toString();
+          if (first != null && first.isNotEmpty) return first;
+        }
+      }
+    }
+    final msg = data['message'];
+    if (msg is String && msg.isNotEmpty) return msg;
+    return null;
   }
 }
 

@@ -6,6 +6,7 @@ import { getApiBase } from '@/services/apiClient';
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Administrateur',
+  ADMIN_AGENCE: "Administrateur d'agence",
   ASSISTANT: 'Assistant(e)',
   MISSIONNAIRE: 'Missionnaire',
   DIRECTEUR: 'Directeur',

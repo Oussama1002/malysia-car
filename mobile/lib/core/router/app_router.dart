@@ -9,6 +9,7 @@ import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/contracts/presentation/contracts_screen.dart';
 import '../../features/customers/presentation/customers_screen.dart';
 import '../../features/documents/presentation/documents_screen.dart';
+// DocumentsModuleScreen is co-located with DocumentsScreen above.
 import '../../features/gps/presentation/gps_screen.dart';
 import '../../features/home/presentation/app_shell.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -16,6 +17,14 @@ import '../../features/missions/presentation/missions_screen.dart';
 import '../../features/ocr/presentation/document_reader_screen.dart';
 import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/reservations/presentation/reservations_screen.dart';
+import '../../features/notifications/presentation/notifications_screen.dart';
+import '../../features/settings/presentation/audit_screen.dart';
+import '../../features/settings/presentation/branch_detail_screen.dart';
+import '../../features/settings/presentation/settings_admin_screen.dart';
+import '../../features/settings/presentation/settings_config_screen.dart';
+import '../../features/settings/presentation/settings_screen.dart';
+import '../../features/settings/presentation/user_form_screen.dart';
+import '../../features/settings/presentation/users_admin_screen.dart';
 import '../../features/sub_rentals/presentation/sub_rentals_screen.dart';
 import '../../features/used_cars/presentation/used_cars_screen.dart';
 import '../../features/vehicles/presentation/vehicles_screen.dart';
@@ -75,6 +84,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/documents', builder: (_, __) => const DocumentsScreen()),
           GoRoute(
+              path: '/documents/m/:key',
+              builder: (_, state) => DocumentsModuleScreen(
+                  moduleKey: state.pathParameters['key'] ?? 'customer')),
+          GoRoute(
               path: '/scanner',
               builder: (_, __) => const DocumentReaderScreen()),
           GoRoute(path: '/gps', builder: (_, __) => const GpsScreen()),
@@ -86,6 +99,37 @@ final goRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
               path: '/demandes',
               builder: (_, __) => const WebsiteLeadsScreen()),
+          GoRoute(
+              path: '/parametres',
+              builder: (_, __) => const SettingsScreen()),
+          GoRoute(
+              path: '/parametres/config/:group',
+              builder: (_, state) => SettingsConfigScreen(
+                  group: state.pathParameters['group'] ?? '')),
+          GoRoute(
+              path: '/parametres/admin/users',
+              builder: (_, __) => const UsersAdminScreen()),
+          GoRoute(
+              path: '/parametres/admin/users/new',
+              builder: (_, __) => const UserFormScreen()),
+          GoRoute(
+              path: '/parametres/admin/users/:id',
+              builder: (_, state) =>
+                  UserFormScreen(userId: state.pathParameters['id'])),
+          GoRoute(
+              path: '/parametres/admin/branches/:id',
+              builder: (_, state) => BranchDetailScreen(
+                  branchId: state.pathParameters['id'] ?? '')),
+          GoRoute(
+              path: '/parametres/admin/:code',
+              builder: (_, state) =>
+                  SettingsAdminScreen(code: state.pathParameters['code'] ?? '')),
+          GoRoute(
+              path: '/notifications',
+              builder: (_, __) => const NotificationsScreen()),
+          GoRoute(
+              path: '/audit',
+              builder: (_, __) => const AuditScreen()),
         ],
       ),
     ],

@@ -11,6 +11,21 @@ class StoreUserRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        foreach (['login_window_start', 'login_window_end'] as $k) {
+            if (! $this->exists($k)) continue;
+            $v = $this->input($k);
+            if ($v === '' || $v === null) {
+                $this->merge([$k => null]);
+                continue;
+            }
+            if (is_string($v) && preg_match('/^(\d{2}:\d{2})(:\d{2})?$/', trim($v), $m)) {
+                $this->merge([$k => $m[1]]);
+            }
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -34,6 +49,8 @@ class StoreUserRequest extends FormRequest
             'company_id' => ['sometimes', 'uuid'],
             'locale' => ['sometimes', 'string', 'in:fr,en,ar'],
             'status' => ['sometimes', 'string', 'in:active,inactive,suspended'],
+            'login_window_start' => ['sometimes', 'nullable', 'date_format:H:i'],
+            'login_window_end' => ['sometimes', 'nullable', 'date_format:H:i'],
         ];
     }
 }

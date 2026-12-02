@@ -10,7 +10,7 @@ import { UserRole } from '@/types';
 const STORAGE = 'df_session';
 
 export type LoginFailureReason = 'invalid_credentials' | 'api_unreachable' | 'server_error';
-export type LoginResult = { ok: true } | { ok: false; reason: LoginFailureReason };
+export type LoginResult = { ok: true } | { ok: false; reason: LoginFailureReason; message?: string };
 
 type Ctx = {
   session: AuthSession | null;
@@ -119,7 +119,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (error) {
       if (error instanceof ApiError) {
         if (error.status === 401 || error.status === 422) {
-          return { ok: false, reason: 'invalid_credentials' };
+          // Surface the backend's actual French message (e.g. "Compte
+          // désactivé. Contactez un administrateur.") instead of a generic
+          // "identifiants invalides". Laravel 422 payloads can carry the
+          // message in errors.email[0], message, or body.message.
+          const body = error.body as { message?: string; errors?: Record<string, string[]> } | null;
+          const fromErrors = body?.errors?.email?.[0] ?? body?.errors?.password?.[0];
+          const message = fromErrors ?? body?.message ?? error.message;
+          return { ok: false, reason: 'invalid_credentials', message };
         }
         if (error.status === 0) {
           return { ok: false, reason: 'api_unreachable' };

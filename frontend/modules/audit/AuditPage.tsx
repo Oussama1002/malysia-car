@@ -4,6 +4,13 @@ import { auditApi, type AuditFilters, type AuditLogDto } from '@/services/auditA
 import { getApiBase } from '@/services/apiClient';
 import { DataTable } from '@/modules/shared/components/DataTable';
 import { formatDate } from '@/modules/shared/formatters';
+
+function formatDateTimeSec(iso: string | Date): string {
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return String(iso);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${formatDate(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
 import { DateField } from '@/modules/shared/components/DateField';
 
 const MODULE_OPTIONS = [
@@ -152,6 +159,7 @@ const ENTITY_FR: Record<string, string> = {
   SubRentalContract: 'Contrat sous-location',
   VehicleSwapRequest: 'Changement de véhicule',
   User: 'Utilisateur',
+  Notification: 'Notification',
   // document sub-types
   pdf_generated: 'PDF généré',
   document_downloaded: 'Document téléchargé',
@@ -159,6 +167,23 @@ const ENTITY_FR: Record<string, string> = {
   generated: 'Document généré',
   contract_pdf: 'PDF contrat',
   invoice_pdf: 'PDF facture',
+  // lowercase short-aliases the morph map registers
+  contract: 'Contrat',
+  customer: 'Client',
+  vehicle: 'Véhicule',
+  invoice: 'Facture',
+  payment: 'Paiement',
+  reservation: 'Réservation',
+  mission: 'Mission',
+  user: 'Utilisateur',
+  notification: 'Notification',
+  website_lead: 'Demande site',
+  kyc_case: 'Dossier KYC',
+  credit_application: 'Demande crédit',
+  arrears_case: 'Dossier impayé',
+  signature_envelope: 'Enveloppe signature',
+  mobile_login_request: 'Connexion mobile',
+  company_settings: 'Paramètres',
 };
 
 function translateEntity(raw: string | null | undefined): string {
@@ -297,14 +322,6 @@ export const AuditPage: React.FC = () => {
           value={filters.to ?? ''}
           onChange={(dfValue) => setField('to', dfValue)}
         />
-        <label className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold">
-          <input
-            type="checkbox"
-            checked={!!filters.legal_only}
-            onChange={(e) => setFilters((s) => ({ ...s, legal_only: e.target.checked || undefined }))}
-          />
-          Significatif juridiquement
-        </label>
       </div>
 
       <DataTable
@@ -318,45 +335,14 @@ export const AuditPage: React.FC = () => {
           {
             key: 'a',
             header: 'Action',
-            render: (r) => {
-              const main = translateActionLabel(r.action_label, r.action);
-              const sub = ACTION_FR[r.action] ?? r.action;
-              return (
-                <div className="flex flex-col">
-                  <span className="font-semibold">{main}</span>
-                  {sub && sub !== main && (
-                    <span className="text-[10px] uppercase text-slate-400">{sub}</span>
-                  )}
-                </div>
-              );
-            },
-          },
-          {
-            key: 'e',
-            header: 'Entité',
             render: (r) => (
-              <span className="font-mono text-xs">
-                {translateEntity(r.entity_type)}{' '}
-                {r.entity_id ? `· ${r.entity_id.slice(0, 8)}` : ''}
-              </span>
+              <span className="font-semibold">{translateActionLabel(r.action_label, r.action)}</span>
             ),
           },
           {
             key: 'actor',
             header: 'Acteur',
             render: (r) => r.actor_email ?? r.user_id ?? '—',
-          },
-          {
-            key: 'legal',
-            header: 'Légal',
-            render: (r) =>
-              r.legal_significance ? (
-                <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[10px] font-black uppercase text-amber-800">
-                  Légal
-                </span>
-              ) : (
-                <span className="text-slate-300">—</span>
-              ),
           },
           {
             key: 'ip',
@@ -382,6 +368,7 @@ export const AuditPage: React.FC = () => {
         ]}
         rows={rows}
         rowKey={(r) => r.id}
+        onRowClick={(r) => setSelected(r)}
         emptyTitle="Aucun log"
       />
 
@@ -411,6 +398,39 @@ const DIFF_FIELD_FR: Record<string, string> = {
   end_date: 'Date de fin',
   duration_months: 'Durée (mois)',
   payment_method: 'Mode de paiement',
+  target_user: 'Utilisateur',
+  target_user_id: 'Utilisateur',
+  target_email: 'E-mail',
+  target_role: 'Rôle',
+  device_name: 'Appareil',
+  ip_address: 'Adresse IP',
+  user_agent: 'Navigateur / client',
+  expires_at: 'Expire le',
+  decided_at: 'Décidé le',
+  // Identité utilisateur
+  first_name: 'Prénom',
+  last_name: 'Nom',
+  email: 'E-mail',
+  phone: 'Téléphone',
+  locale: 'Langue',
+  avatar_path: 'Avatar',
+  avatar: 'Avatar',
+  employee_code: 'Code employé',
+  timezone: 'Fuseau horaire',
+  branch_id: 'Agence',
+  last_login_at: 'Dernière connexion',
+  // Plage de connexion
+  login_window_start: 'Début plage connexion',
+  login_window_end: 'Fin plage connexion',
+  // Divers
+  description: 'Description',
+  code: 'Code',
+  name: 'Nom',
+  active: 'Actif',
+  is_active: 'Actif',
+  company_id: 'Société',
+  role_ids: 'Rôles',
+  branch_ids: 'Agences',
 };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function formatDiffValue(key: string, val: unknown): string {
@@ -448,11 +468,10 @@ const DiffDrawer: React.FC<{ log: AuditLogDto; onClose: () => void }> = ({ log, 
       <aside className="w-full max-w-2xl overflow-auto bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between">
           <div>
-            <div className="text-xs font-mono text-slate-500">{log.id}</div>
             <h2 className="text-lg font-black">{translateActionLabel(log.action_label, log.action)}</h2>
             <div className="text-xs text-slate-500">
               {MODULE_FR[log.module] ?? log.module} · {translateEntity(log.entity_type)} ·{' '}
-              {log.actor_email ?? log.user_id ?? '—'} · {formatDate(log.occurred_at)}
+              {log.actor_email ?? log.user_id ?? '—'} · {formatDateTimeSec(log.occurred_at)}
             </div>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-700">

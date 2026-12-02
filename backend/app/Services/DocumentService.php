@@ -313,6 +313,7 @@ class DocumentService
             'visibility' => $a->visibility,
             'status' => $a->status,
             'uploadedBy' => $a->uploader ? ['id' => $a->uploader->id, 'name' => $a->uploader->name] : null,
+            'entityName' => $this->resolveEntityName((string) $a->entity_type, (string) $a->entity_id),
             'createdAt' => $a->created_at?->toIso8601String(),
             'notes' => $a->notes,
         ];
@@ -326,6 +327,42 @@ class DocumentService
         );
 
         return $base;
+    }
+
+    /** Humain-friendly label pour l'entité liée (client, véhicule, contrat…). */
+    private function resolveEntityName(string $type, string $id): ?string
+    {
+        if ($id === '') return null;
+        try {
+            switch ($type) {
+                case 'customer':
+                    $c = \App\Models\Customer::query()->find($id);
+                    if (! $c) return null;
+                    $name = trim(($c->first_name ?? '').' '.($c->last_name ?? ''));
+                    return $name !== '' ? $name : ($c->trade_name ?? $c->email ?? null);
+                case 'vehicle':
+                    $v = \App\Models\Vehicle::query()->find($id);
+                    return $v?->registration_number;
+                case 'contract':
+                    $c = \App\Models\Contract::query()->find($id);
+                    return $c?->contract_number ?? ($c ? 'Contrat '.$c->id : null);
+                case 'reservation':
+                    $r = \App\Models\Reservation::query()->find($id);
+                    return $r?->reservation_number ?? ($r ? 'Réservation '.$r->id : null);
+                case 'invoice':
+                    $i = \App\Models\Invoice::query()->find($id);
+                    return $i?->invoice_number ?? null;
+                case 'mission':
+                    return 'Mission '.substr($id, 0, 8);
+                case 'accident':
+                    return 'Accident '.substr($id, 0, 8);
+                case 'kyc_case':
+                    return 'Dossier KYC';
+            }
+        } catch (\Throwable) {
+            // Table absente ou autre souci — on retombe silencieusement sur null.
+        }
+        return null;
     }
 
     /**
@@ -349,6 +386,10 @@ class DocumentService
             'visibility' => 'internal',
             'status' => 'active',
             'uploadedBy' => $g->generated_by_user_id ? ['id' => $g->generated_by_user_id] : null,
+            'entityName' => $this->resolveEntityName(
+                (string) (self::modelClassToSlug($g->entity_type) ?? $g->entity_type),
+                (string) $g->entity_id,
+            ),
             'createdAt' => $g->created_at?->toIso8601String(),
             'notes' => null,
             'expiryBucket' => 'none',

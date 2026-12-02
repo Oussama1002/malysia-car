@@ -24,6 +24,8 @@ export interface AdminUser {
   roles?: { id: number; code: string; name: string }[] | null;
   branches?: { id: string; code: string; name: string; is_primary: boolean }[] | null;
   permissions?: string[] | null;
+  login_window_start?: string | null;
+  login_window_end?: string | null;
 }
 
 export interface Paginated<T> {
@@ -53,6 +55,8 @@ export interface UserPayload {
   primary_branch_id?: string | null;
   locale?: 'fr' | 'en' | 'ar';
   status?: 'active' | 'inactive' | 'suspended';
+  login_window_start?: string | null;
+  login_window_end?: string | null;
 }
 
 function q(params: Record<string, unknown>): string {
@@ -278,6 +282,38 @@ export interface Branch {
   users_count?: number;
   created_at?: string;
   updated_at?: string;
+}
+
+export interface BranchUserRow {
+  id: string;
+  first_name: string | null;
+  last_name: string | null;
+  email: string;
+  phone: string | null;
+  status: string;
+  role: string | null;
+  last_login_at: string | null;
+}
+
+export interface BranchVehicleRow {
+  id: string;
+  registration_number: string | null;
+  brand: string | null;
+  model: string | null;
+  status: string | null;
+  availability_status: string | null;
+  mileage_current: number | null;
+}
+
+export interface BranchDetail extends Branch {
+  users: BranchUserRow[];
+  users_count: number;
+  vehicles: BranchVehicleRow[];
+  vehicles_count: number;
+}
+
+export async function getBranchDetail(id: string): Promise<{ data: BranchDetail }> {
+  return apiClient<{ data: BranchDetail }>(`/v1/branches/${id}`);
 }
 
 type AuthMeResponse = {

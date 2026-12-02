@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -226,13 +226,31 @@ const SuggestionsList: React.FC<{
 };
 
 const ImportForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
+  const [file, setFile] = useState<File | null>(null);
   const [csv, setCsv] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ created: number; skipped_duplicates: number } | null>(null);
+  const [dragOver, setDragOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const acceptFile = (f: File | null | undefined) => {
+    if (!f) return;
+    const name = f.name.toLowerCase();
+    if (!name.endsWith('.csv') && !name.endsWith('.txt')) {
+      setError('Format non supporté. Déposez un fichier .csv');
+      return;
+    }
+    setError(null);
+    setResult(null);
+    setFile(f);
+    const reader = new FileReader();
+    reader.onload = () => setCsv(String(reader.result ?? ''));
+    reader.onerror = () => setError('Lecture du fichier impossible');
+    reader.readAsText(f);
+  };
 
   const mut = useMutation({
     mutationFn: async () => {
-      // Expected CSV columns: value_date,label,amount,external_reference
       const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       const header = lines.shift()?.split(/[,;]/).map((h) => h.trim().toLowerCase()) ?? [];
       const col = (name: string) => header.indexOf(name);
@@ -254,19 +272,58 @@ const ImportForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     onError: (e) => setError(e instanceof Error ? e.message : 'Erreur'),
   });
 
+  const reset = () => { setFile(null); setCsv(''); setResult(null); setError(null); if (inputRef.current) inputRef.current.value = ''; };
+
   return (
     <div className="space-y-3">
       <p className="text-xs text-slate-500">
-        Collez un CSV avec en-tête <code>value_date,label,amount,external_reference</code>. Dates au format AAAA-MM-JJ.
+        Déposez un fichier CSV avec en-tête <code>value_date,label,amount,external_reference</code>. Dates au format AAAA-MM-JJ.
         Montants positifs = encaissement, négatifs = décaissement.
       </p>
-      <textarea
-        className="df-input font-mono text-xs"
-        rows={12}
-        value={csv}
-        onChange={(e) => setCsv(e.target.value)}
-        placeholder={'value_date,label,amount,external_reference\n2026-11-15,Virement BMCI CL0001,2500.00,REF123\n2026-11-16,Chèque 00123,1200.00,'}
-      />
+
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          acceptFile(e.dataTransfer.files?.[0]);
+        }}
+        onClick={() => inputRef.current?.click()}
+        className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-8 text-center transition ${
+          dragOver ? 'border-indigo-500 bg-indigo-50' : 'border-slate-300 bg-slate-50 hover:border-indigo-400 hover:bg-indigo-50/40'
+        }`}
+      >
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-10 w-10 text-slate-400">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5M16.5 12 12 16.5m0 0L7.5 12m4.5 4.5V3" />
+        </svg>
+        {file ? (
+          <>
+            <div className="text-sm font-bold text-slate-800">{file.name}</div>
+            <div className="text-xs text-slate-500">{(file.size / 1024).toFixed(1)} Ko · prêt à importer</div>
+            <button
+              type="button"
+              className="df-btn df-btn--ghost text-xs"
+              onClick={(e) => { e.stopPropagation(); reset(); }}
+            >
+              Retirer
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="text-sm font-bold text-slate-700">Glissez un fichier CSV ici</div>
+            <div className="text-xs text-slate-500">ou cliquez pour parcourir</div>
+          </>
+        )}
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".csv,text/csv,text/plain"
+          className="hidden"
+          onChange={(e) => acceptFile(e.target.files?.[0])}
+        />
+      </div>
+
       {error && <div className="rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</div>}
       {result && (
         <div className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">

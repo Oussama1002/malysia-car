@@ -25,7 +25,7 @@ class MobileLoginApprovalController extends Controller
      * Create a pending login request for a gated role, notify every ADMIN,
      * and return the request handle (no token yet). Called from AuthController.
      */
-    public static function createPending(User $user, Request $request): MobileLoginRequest
+    public static function createPending(User $user, Request $request, ?string $reason = null): MobileLoginRequest
     {
         $pending = MobileLoginRequest::create([
             'user_id' => $user->id,
@@ -35,6 +35,27 @@ class MobileLoginApprovalController extends Controller
             'status' => 'pending',
             'expires_at' => now()->addMinutes(self::EXPIRES_MINUTES),
         ]);
+
+        $userLabel = trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->email;
+        $userRole = optional($user->roles()->first())->code;
+
+        $isOffHours = $reason === 'off_hours';
+        $notifTitle = $isOffHours
+            ? 'Demande de connexion hors horaires'
+            : 'Demande de connexion mobile';
+        $notifBody = $isOffHours
+            ? sprintf(
+                '%s (%s) tente de se connecter en dehors de sa plage autorisée. Validez ou refusez avant %s.',
+                $userLabel,
+                $user->email,
+                $pending->expires_at->format('H:i'),
+            )
+            : sprintf(
+                '%s (%s) demande à se connecter sur mobile. Validez ou refusez avant %s.',
+                $userLabel,
+                $user->email,
+                $pending->expires_at->format('H:i'),
+            );
 
         // Notify every ADMIN so the first one to see it can decide.
         $admins = User::query()
@@ -48,27 +69,38 @@ class MobileLoginApprovalController extends Controller
                 'category' => 'mobile_login_pending',
                 'priority' => 'high',
                 'module' => 'auth',
-                'title' => 'Demande de connexion mobile',
-                'body' => sprintf(
-                    '%s (%s) demande à se connecter sur mobile. Validez ou refusez avant %s.',
-                    trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: $user->email,
-                    $user->email,
-                    $pending->expires_at->format('H:i'),
-                ),
+                'title' => $notifTitle,
+                'body' => $notifBody,
                 'link_url' => '/admin/mobile-login/'.$pending->id,
                 'payload' => [
                     'mobile_login_request_id' => $pending->id,
                     'requested_user_id' => $user->id,
                     'expires_at' => $pending->expires_at->toIso8601String(),
+                    'reason' => $reason,
                 ],
             ]);
         }
 
+        $labelPrefix = $isOffHours
+            ? 'Demande de connexion hors horaires — '
+            : 'Demande de connexion mobile — ';
+
         AuditLogger::record(
             action: 'mobile_login_requested',
             user: $user,
+            entityType: 'mobile_login_request',
+            entityId: $pending->id,
+            after: [
+                'target_user' => $userLabel,
+                'target_email' => $user->email,
+                'target_role' => $userRole,
+                'device_name' => $pending->device_name ?: null,
+                'ip_address' => $pending->ip_address,
+                'expires_at' => $pending->expires_at?->toDateTimeString(),
+                'reason' => $reason,
+            ],
             module: 'auth',
-            label: 'Demande de connexion mobile (COMPTABLE/ASSISTANT)',
+            label: $labelPrefix.$userLabel.($userRole ? ' ('.$userRole.')' : ''),
             request: $request,
             legal: true,
         );
@@ -112,16 +144,29 @@ class MobileLoginApprovalController extends Controller
         $req->decided_at = now();
         $req->save();
 
+        $target = $req->user;
+        $targetLabel = $target
+            ? (trim(($target->first_name ?? '').' '.($target->last_name ?? '')) ?: $target->email)
+            : $req->user_id;
+        $targetRole = $target ? optional($target->roles()->first())->code : null;
+
         AuditLogger::record(
             action: 'mobile_login_approved',
             user: $admin,
             entityType: 'mobile_login_request',
             entityId: $req->id,
-            after: ['target_user_id' => $req->user_id],
+            after: [
+                'target_user' => $targetLabel,
+                'target_email' => $target?->email,
+                'target_role' => $targetRole,
+                'device_name' => $req->device_name ?: null,
+                'ip_address' => $req->ip_address,
+                'decided_at' => $req->decided_at?->toDateTimeString(),
+            ],
             module: 'auth',
             legal: true,
             request: $request,
-            label: 'Connexion mobile approuvée',
+            label: 'Connexion mobile approuvée — '.$targetLabel.($targetRole ? ' ('.$targetRole.')' : ''),
         );
 
         return ApiResponse::success(['request' => $this->toArray($req)]);
@@ -145,16 +190,29 @@ class MobileLoginApprovalController extends Controller
         $req->decided_at = now();
         $req->save();
 
+        $target = $req->user;
+        $targetLabel = $target
+            ? (trim(($target->first_name ?? '').' '.($target->last_name ?? '')) ?: $target->email)
+            : $req->user_id;
+        $targetRole = $target ? optional($target->roles()->first())->code : null;
+
         AuditLogger::record(
             action: 'mobile_login_rejected',
             user: $admin,
             entityType: 'mobile_login_request',
             entityId: $req->id,
-            after: ['target_user_id' => $req->user_id],
+            after: [
+                'target_user' => $targetLabel,
+                'target_email' => $target?->email,
+                'target_role' => $targetRole,
+                'device_name' => $req->device_name ?: null,
+                'ip_address' => $req->ip_address,
+                'decided_at' => $req->decided_at?->toDateTimeString(),
+            ],
             module: 'auth',
             legal: true,
             request: $request,
-            label: 'Connexion mobile refusée',
+            label: 'Connexion mobile refusée — '.$targetLabel.($targetRole ? ' ('.$targetRole.')' : ''),
         );
 
         return ApiResponse::success(['request' => $this->toArray($req)]);

@@ -71,7 +71,7 @@ class UserDto {
 
     const fieldRoles = {'MISSIONNAIRE', 'AGENT_LIVRAISON'};
     const backOfficeRoles = {
-      'ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE',
+      'ADMIN', 'ADMIN_AGENCE', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE',
       'CONTENTIEUX', 'ANALYSTE_CREDIT', 'ASSISTANT',
     };
 
@@ -79,6 +79,16 @@ class UserDto {
     final hasBackOfficeRole = codes.any(backOfficeRoles.contains);
 
     return hasFieldRole && !hasBackOfficeRole;
+  }
+
+  /// Vrai si l'utilisateur porte le rôle ADMIN (dans `role` ou `roles[]`).
+  /// Utilisé pour gater le module Paramètres côté mobile.
+  bool get isAdmin {
+    final codes = <String>{
+      if ((role ?? '').trim().isNotEmpty) role!.trim().toUpperCase(),
+      ...roles.map((r) => r.code.trim().toUpperCase()).where((c) => c.isNotEmpty),
+    };
+    return codes.contains('ADMIN');
   }
 
   UserBranchDto? get primaryBranch =>
@@ -163,6 +173,7 @@ DateTime? _date(dynamic v) {
 /// voit en français côté backoffice.
 const Map<String, String> kRoleFr = {
   'ADMIN': 'Administrateur',
+  'ADMIN_AGENCE': "Administrateur d'agence",
   'ASSISTANT': 'Assistant(e)',
   'MISSIONNAIRE': 'Missionnaire',
   'DIRECTEUR': 'Directeur',

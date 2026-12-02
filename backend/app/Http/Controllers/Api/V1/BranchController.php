@@ -29,8 +29,58 @@ class BranchController extends Controller
     public function show(Branch $branch, Request $request): JsonResponse
     {
         $branch->loadCount('users');
+        $base = (new BranchResource($branch))->resolve($request);
 
-        return ApiResponse::success((new BranchResource($branch))->resolve($request));
+        // Payload complet pour les écrans de détail (web + mobile) : liste des
+        // utilisateurs rattachés (via users.branch_id ou la pivot user_branches)
+        // + liste des véhicules affectés. Le JSON reste raisonnable car un
+        // comptoir n'a jamais des milliers d'agents.
+        $users = \App\Models\User::query()
+            ->where(function ($q) use ($branch) {
+                $q->where('branch_id', $branch->id);
+                if (\Illuminate\Support\Facades\Schema::hasTable('user_branches')) {
+                    $q->orWhereHas('branches', fn ($b) => $b->where('branches.id', $branch->id));
+                }
+            })
+            ->with('roles')
+            ->orderBy('email')
+            ->get(['id', 'first_name', 'last_name', 'email', 'phone', 'status', 'last_login_at'])
+            ->map(fn ($u) => [
+                'id' => $u->id,
+                'first_name' => $u->first_name,
+                'last_name' => $u->last_name,
+                'email' => $u->email,
+                'phone' => $u->phone,
+                'status' => $u->status,
+                'role' => optional($u->roles->first())->code,
+                'last_login_at' => optional($u->last_login_at)->toAtomString(),
+            ])
+            ->values()
+            ->all();
+
+        $vehicles = \App\Models\Vehicle::query()
+            ->where('branch_id', $branch->id)
+            ->with(['brand:id,name', 'model:id,name'])
+            ->orderBy('registration_number')
+            ->get(['id', 'registration_number', 'brand_id', 'model_id', 'status', 'availability_status', 'mileage_current'])
+            ->map(fn ($v) => [
+                'id' => $v->id,
+                'registration_number' => $v->registration_number,
+                'brand' => optional($v->brand)->name,
+                'model' => optional($v->model)->name,
+                'status' => $v->status,
+                'availability_status' => $v->availability_status,
+                'mileage_current' => $v->mileage_current,
+            ])
+            ->values()
+            ->all();
+
+        return ApiResponse::success(array_merge($base, [
+            'users' => $users,
+            'users_count' => count($users),
+            'vehicles' => $vehicles,
+            'vehicles_count' => count($vehicles),
+        ]));
     }
 
     public function store(StoreBranchRequest $request): JsonResponse

@@ -58,19 +58,24 @@ class AuthController extends Controller
         // contains 'mobile' is a mobile client; the rest is web.
         $user->load(['roles', 'branches']);
         $userRoleCodes = $user->roles->pluck('code')->map(fn ($c) => strtoupper((string) $c))->all();
+        $isAdmin = in_array('ADMIN', $userRoleCodes, true) || ($user->role ?? null) === 'ADMIN';
         $isMobile = str_contains(strtolower($device), 'mobile');
-        $needsApproval = $isMobile && ! empty(array_intersect(
+        $gatedRole = $isMobile && ! empty(array_intersect(
             $userRoleCodes,
             MobileLoginApprovalController::GATED_ROLES
         ));
-        if ($needsApproval) {
-            $pending = MobileLoginApprovalController::createPending($user, $request);
+        $outOfWindow = ! $isAdmin && $this->outsideLoginWindow($user);
+
+        if ($gatedRole || $outOfWindow) {
+            $reason = $outOfWindow ? 'off_hours' : null;
+            $pending = MobileLoginApprovalController::createPending($user, $request, $reason);
             $this->logAttempt($request, $user->id, $email, false, 'pending_admin_approval');
 
             return ApiResponse::success([
                 'pending' => true,
                 'request_id' => $pending->id,
                 'expires_at' => $pending->expires_at->toIso8601String(),
+                'reason' => $reason,
             ], null, null, 202);
         }
 
@@ -154,6 +159,52 @@ class AuthController extends Controller
         return ApiResponse::success([
             'user' => (new UserResource($user))->resolve($request),
         ]);
+    }
+
+    /**
+     * True when the user has a login window configured and "now" is outside
+     * [login_window_start, login_window_end]. Supports windows that cross
+     * midnight (end < start → the allowed range wraps around). Returns false
+     * when either column is missing / unset, i.e. no restriction.
+     */
+    private function outsideLoginWindow(User $user): bool
+    {
+        if (! Schema::hasColumn('users', 'login_window_start') || ! Schema::hasColumn('users', 'login_window_end')) {
+            return false;
+        }
+        $start = $user->getAttribute('login_window_start');
+        $end = $user->getAttribute('login_window_end');
+        if (! $start || ! $end) {
+            return false;
+        }
+        $toMinutes = function (mixed $v): ?int {
+            if (! $v) return null;
+            if (! preg_match('/(\d{2}):(\d{2})/', (string) $v, $m)) return null;
+            return (int) $m[1] * 60 + (int) $m[2];
+        };
+        $s = $toMinutes($start);
+        $e = $toMinutes($end);
+        if ($s === null || $e === null) return false;
+        if ($s === $e) return false;
+        // The admin saves the window in the company's local time (Morocco),
+        // but the Laravel app runs in UTC. Pull the configured timezone from
+        // the branding settings (falls back to Africa/Casablanca) and compare
+        // the user's window against "now" in THAT zone, otherwise an 08:00-
+        // 18:00 window stays "inside" at 18:30 local because UTC says 17:30.
+        $branding = \App\Models\CompanySetting::getAll('branding', $user->company_id ?? null);
+        $tz = (string) ($branding['timezone'] ?? 'Africa/Casablanca');
+        if ($tz === '') {
+            $tz = 'Africa/Casablanca';
+        }
+        try {
+            $now = \Carbon\Carbon::now($tz);
+        } catch (\Throwable) {
+            $now = \Carbon\Carbon::now('Africa/Casablanca');
+        }
+        $m = (int) $now->format('H') * 60 + (int) $now->format('i');
+        return $s < $e
+            ? ($m < $s || $m >= $e)        // same-day window
+            : ($m >= $e && $m < $s);       // wraps past midnight
     }
 
     private function logAttempt(Request $request, ?string $userId, string $email, bool $success, ?string $reason = null): void
