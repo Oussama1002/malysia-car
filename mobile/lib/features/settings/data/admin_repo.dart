@@ -12,6 +12,7 @@ class AdminRepo {
   // ---- Branches ----------------------------------------------------------
   Future<List<Map<String, dynamic>>> listBranches() => _list('/branches');
   Future<Map<String, dynamic>> getBranch(String id) => _getOne('/branches/$id');
+  Future<Map<String, dynamic>> getBranchDetail(String id) => _getOne('/branches/$id');
   Future<Map<String, dynamic>> createBranch(Map<String, dynamic> p) =>
       _postOne('/branches', p);
   Future<Map<String, dynamic>> updateBranch(String id, Map<String, dynamic> p) =>

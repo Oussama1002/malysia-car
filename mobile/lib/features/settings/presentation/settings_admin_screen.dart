@@ -483,12 +483,17 @@ class _BranchesScreenState extends ConsumerState<_BranchesScreen> {
               separatorBuilder: (_, __) => const SizedBox(height: 8),
               itemBuilder: (_, i) {
                 final b = rows[i];
+                final id = (b['id'] ?? '').toString();
                 final name = (b['name'] ?? '—').toString();
                 final code = (b['code'] ?? '').toString();
                 final city = (b['city'] ?? '').toString();
                 final phone = (b['phone'] ?? '').toString();
                 final active = b['is_active'] != false;
-                return Container(
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () =>
+                      context.go('/parametres/admin/branches/$id'),
+                  child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: cs.surface,
@@ -571,6 +576,7 @@ class _BranchesScreenState extends ConsumerState<_BranchesScreen> {
                         ],
                       ),
                     ],
+                  ),
                   ),
                 );
               },

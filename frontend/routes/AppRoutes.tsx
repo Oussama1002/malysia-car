@@ -83,6 +83,7 @@ import { SettingsPage } from '@/modules/settings/SettingsPage';
 import { UserManagementPage } from '@/modules/settings/UserManagementPage';
 import { RolesPermissionsPage } from '@/modules/settings/RolesPermissionsPage';
 import { BranchManagementPage } from '@/modules/settings/BranchManagementPage';
+import { BranchDetailPage } from '@/modules/settings/BranchDetailPage';
 import { VehicleBrandsPage } from '@/modules/settings/VehicleBrandsPage';
 import { ParametersPage } from '@/modules/settings/ParametersPage';
 import { IntegrationsPage } from '@/modules/settings/IntegrationsPage';
@@ -753,6 +754,16 @@ export default function AppRoutes(): React.ReactElement {
                 <ModuleGate module="settings">
                   <SettingsRoleGate>
                     <BranchManagementPage />
+                  </SettingsRoleGate>
+                </ModuleGate>
+              }
+            />
+            <Route
+              path="/settings/branches/:id"
+              element={
+                <ModuleGate module="settings">
+                  <SettingsRoleGate>
+                    <BranchDetailPage />
                   </SettingsRoleGate>
                 </ModuleGate>
               }

@@ -19,6 +19,7 @@ import '../../features/payments/presentation/payments_screen.dart';
 import '../../features/reservations/presentation/reservations_screen.dart';
 import '../../features/notifications/presentation/notifications_screen.dart';
 import '../../features/settings/presentation/audit_screen.dart';
+import '../../features/settings/presentation/branch_detail_screen.dart';
 import '../../features/settings/presentation/settings_admin_screen.dart';
 import '../../features/settings/presentation/settings_config_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
@@ -115,6 +116,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/parametres/admin/users/:id',
               builder: (_, state) =>
                   UserFormScreen(userId: state.pathParameters['id'])),
+          GoRoute(
+              path: '/parametres/admin/branches/:id',
+              builder: (_, state) => BranchDetailScreen(
+                  branchId: state.pathParameters['id'] ?? '')),
           GoRoute(
               path: '/parametres/admin/:code',
               builder: (_, state) =>

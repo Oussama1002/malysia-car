@@ -169,6 +169,12 @@ export const BranchManagementPage: React.FC = () => {
             header: '',
             render: (r) => (
               <div className="flex justify-end gap-1">
+                <Link
+                  to={`/settings/branches/${r.id}`}
+                  className="rounded-lg bg-indigo-50 px-2 py-1 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                >
+                  Détails
+                </Link>
                 <button
                   className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-bold hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
                   disabled={!canManageBranches}
