@@ -9,6 +9,7 @@ import '../../features/chat/presentation/chat_screen.dart';
 import '../../features/contracts/presentation/contracts_screen.dart';
 import '../../features/customers/presentation/customers_screen.dart';
 import '../../features/documents/presentation/documents_screen.dart';
+// DocumentsModuleScreen is co-located with DocumentsScreen above.
 import '../../features/gps/presentation/gps_screen.dart';
 import '../../features/home/presentation/app_shell.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -81,6 +82,10 @@ final goRouterProvider = Provider<GoRouter>((ref) {
               path: '/paiements', builder: (_, __) => const PaymentsScreen()),
           GoRoute(
               path: '/documents', builder: (_, __) => const DocumentsScreen()),
+          GoRoute(
+              path: '/documents/m/:key',
+              builder: (_, state) => DocumentsModuleScreen(
+                  moduleKey: state.pathParameters['key'] ?? 'customer')),
           GoRoute(
               path: '/scanner',
               builder: (_, __) => const DocumentReaderScreen()),

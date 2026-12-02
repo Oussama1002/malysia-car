@@ -138,8 +138,11 @@ final documentsRepoProvider = Provider<DocumentsRepo>(
 final documentFiltersProvider =
     StateProvider<DocumentFilters>((ref) => const DocumentFilters());
 
-final documentsListProvider = FutureProvider<List<DocumentDto>>((ref) {
-  final f = ref.watch(documentFiltersProvider);
+/// Family: pass the filters explicitly so the hub (empty filter) and the
+/// per-module view coexist without having to mutate the shared filter
+/// state. When no argument is passed, DocumentFilters() returns every row.
+final documentsListProvider =
+    FutureProvider.family<List<DocumentDto>, DocumentFilters>((ref, f) {
   return ref.watch(documentsRepoProvider).list(f);
 });
 
