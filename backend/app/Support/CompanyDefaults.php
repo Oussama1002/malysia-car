@@ -2,11 +2,16 @@
 
 namespace App\Support;
 
+use App\Http\Controllers\Api\V1\CompanySettingsController;
 use App\Models\CompanySetting;
 
 /**
  * Values the agency sets once in Paramètres and expects everywhere:
- * the default VAT rate, the kilometres included per month…
+ * the default VAT rate, the kilometres included per month, cheque grace
+ * delay… Reads the row-per-key schema (`company_settings.group/key/value`)
+ * and merges the saved rows over the hardcoded defaults from
+ * CompanySettingsController::defaults() so consumers can `get('invoicing.
+ * default_tva_pct')` and always get a value.
  */
 class CompanyDefaults
 {
@@ -18,20 +23,26 @@ class CompanyDefaults
         $key = $companyId ?: '__none__';
 
         if (! array_key_exists($key, self::$cache)) {
-            $payload = $companyId
-                ? CompanySetting::query()->where('company_id', $companyId)->value('payload')
-                // Invoices and contracts do not always carry a company_id. With
-                // a single company — the usual case — its settings still apply.
-                : (CompanySetting::query()->count() === 1 ? CompanySetting::query()->value('payload') : null);
+            $effectiveCompanyId = $companyId;
+            if (! $effectiveCompanyId) {
+                // Invoices and contracts do not always carry a company_id
+                // (CLI jobs, backfills). With a single tenant — the usual
+                // case — resolve it from the one company_id present.
+                $distinct = CompanySetting::query()->distinct()->pluck('company_id');
+                if ($distinct->count() === 1) {
+                    $effectiveCompanyId = $distinct->first();
+                }
+            }
 
-            $saved = is_array($payload) ? $payload : (array) json_decode((string) $payload, true);
+            $merged = CompanySettingsController::defaults();
+            foreach (array_keys($merged) as $group) {
+                $saved = CompanySetting::getAll($group, $effectiveCompanyId);
+                if (! empty($saved)) {
+                    $merged[$group] = array_replace($merged[$group] ?? [], $saved);
+                }
+            }
 
-            // The settings screen shows defaults merged over what is saved, so
-            // a rate displayed as 20% must apply even when nobody pressed Save.
-            self::$cache[$key] = array_replace_recursive(
-                \App\Http\Controllers\Api\V1\CompanySettingsController::defaults(),
-                $saved,
-            );
+            self::$cache[$key] = $merged;
         }
 
         $value = data_get(self::$cache[$key], $path);
