@@ -16,6 +16,7 @@ export interface DocumentCenterItem {
   visibility: string | null;
   status: string;
   uploadedBy: { id: string; name?: string } | null;
+  entityName?: string | null;
   createdAt: string | null;
   notes: string | null;
   expiryBucket?: 'missing' | 'expired' | 'expiring_soon' | 'ok' | 'none';

@@ -362,23 +362,82 @@ const ModuleView: React.FC<{ meta: ModuleMeta }> = ({ meta }) => {
 // Shared pieces
 // ---------------------------------------------------------------------------
 
-const DocumentLine: React.FC<{ doc: DocumentCenterItem }> = ({ doc }) => (
-  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
-    <div>
-      <div className="text-sm font-semibold text-slate-900">{doc.title}</div>
-      <div className="text-xs text-slate-500">
-        {categoryFr(doc.category)} · {sourceFr(doc.source)}
+/** Entities that get a 'Détail' link in the Centre documentaire. Clients
+ *  and KYC are intentionally omitted — their documents already carry the
+ *  owner's name in the title. */
+const DETAIL_ENTITIES = new Set([
+  'contract', 'reservation', 'mission', 'invoice', 'accident', 'vehicle',
+]);
+
+const DocumentLine: React.FC<{ doc: DocumentCenterItem }> = ({ doc }) => {
+  const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+
+  const titled = enrichTitle(doc);
+  const showDetail = !!doc.entityType && !!doc.entityId && DETAIL_ENTITIES.has(doc.entityType);
+
+  const open = async () => {
+    setDownloadError(null);
+    setOpening(true);
+    try {
+      await documentCenterApi.openInNewTab(doc.id);
+    } catch (e) {
+      setDownloadError(e instanceof Error ? e.message : 'Téléchargement impossible.');
+    } finally {
+      setOpening(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-semibold text-slate-900">{titled}</div>
+        <div className="text-xs text-slate-500">
+          {categoryFr(doc.category)} · {sourceFr(doc.source)}
+        </div>
+        {downloadError && (
+          <div className="mt-1 text-xs font-bold text-rose-700">{downloadError}</div>
+        )}
+      </div>
+      <div className="flex items-center gap-2 text-xs">
+        {doc.expiryDate && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">Expire: {formatDate(doc.expiryDate)}</span>}
+        <button
+          type="button"
+          onClick={open}
+          disabled={opening}
+          className="font-bold text-indigo-600 hover:underline disabled:opacity-50"
+        >
+          {opening ? 'Ouverture…' : 'Ouvrir'}
+        </button>
+        {showDetail && (
+          <Link
+            className="font-bold text-slate-600 hover:underline"
+            to={entityLink(doc.entityType!, doc.entityId!)}
+          >
+            Détail
+          </Link>
+        )}
       </div>
     </div>
-    <div className="flex items-center gap-2 text-xs">
-      {doc.expiryDate && <span className="rounded-full bg-slate-100 px-2 py-0.5 font-bold text-slate-700">Expire: {formatDate(doc.expiryDate)}</span>}
-      <a className="font-bold text-indigo-600 hover:underline" href={documentCenterApi.downloadUrl(doc.id)} target="_blank" rel="noreferrer">
-        Ouvrir
-      </a>
-      {doc.entityType && doc.entityId && <Link className="font-bold text-slate-600 hover:underline" to={entityLink(doc.entityType, doc.entityId)}>Entité</Link>}
-    </div>
-  </div>
-);
+  );
+};
+
+/** Pour un permis / une CIN / une assurance côté client, ajoute « de <nom> »
+ *  au titre, comme demandé. Sinon on garde le titre tel quel. */
+function enrichTitle(doc: DocumentCenterItem): string {
+  const raw = doc.title && doc.title.trim() !== '' ? doc.title : categoryFr(doc.category);
+  const name = (doc.entityName ?? '').trim();
+  if (!name) return raw;
+  // Pour les personnes (client / KYC), on injecte « de <Nom> » dans le titre.
+  if (doc.entityType === 'customer' || doc.entityType === 'kyc_case') {
+    const catLabel = categoryFr(doc.category);
+    // Si la catégorie est connue et le titre n'est qu'un numéro / libellé
+    // brut, on reconstruit « <Catégorie> de <Nom> ».
+    const base = catLabel && catLabel !== '—' ? catLabel : raw;
+    return `${base} de ${name}`;
+  }
+  return raw;
+}
 
 function entityLink(entityType: string, entityId: string): string {
   if (entityType === 'vehicle') return `/fleet/${entityId}`;
