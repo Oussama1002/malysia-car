@@ -1041,15 +1041,21 @@ export const ContractWizardPage: React.FC = () => {
       // reservation. If generation / download fails we flag it to the
       // agent and STAY on the wizard so the error banner is actually
       // visible — navigating away first used to mask every failure.
+      // Paramètres → Contrats → `auto_generate_pdf` : si l'admin coupe la
+      // génération automatique, on skippe l'appel PDF (l'agent gardera la
+      // main depuis la fiche du contrat, section Documents).
+      const autoGeneratePdf = settingsQ.data?.contracts?.auto_generate_pdf !== false;
       let pdfError: string | null = null;
       let pdfOk = false;
-      try {
-        const generatedDoc = await documentsApi.generateContractPdf(contractId);
-        await documentsApi.downloadWithAuth(generatedDoc.data.id, `contrat-${contractId.slice(0, 8)}.pdf`);
-        pdfOk = true;
-      } catch (pdfErr) {
-        console.warn('[ContractWizard] PDF generation / download error:', pdfErr);
-        pdfError = pdfErr instanceof Error ? pdfErr.message : 'Erreur inconnue';
+      if (autoGeneratePdf) {
+        try {
+          const generatedDoc = await documentsApi.generateContractPdf(contractId);
+          await documentsApi.downloadWithAuth(generatedDoc.data.id, `contrat-${contractId.slice(0, 8)}.pdf`);
+          pdfOk = true;
+        } catch (pdfErr) {
+          console.warn('[ContractWizard] PDF generation / download error:', pdfErr);
+          pdfError = pdfErr instanceof Error ? pdfErr.message : 'Erreur inconnue';
+        }
       }
       if (pdfError) {
         setSaveError(
@@ -1064,6 +1070,9 @@ export const ContractWizardPage: React.FC = () => {
         // blob download when the referencing page unloads too quickly.
         window.setTimeout(() => navigate(`/contracts/${createdId}`), 400);
       } else {
+        if (!autoGeneratePdf) {
+          setSaveError(null);
+        }
         navigate(`/contracts/${createdId}`);
       }
     } catch (e) {

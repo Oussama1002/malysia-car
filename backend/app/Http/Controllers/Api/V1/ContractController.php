@@ -867,6 +867,15 @@ class ContractController extends Controller
         $requireCompliance = (string) \App\Support\CompanyDefaults::get($companyId, 'clients.require_compliance_before_contract', '0') === '1';
         $blockOnMissingDocs = (string) \App\Support\CompanyDefaults::get($companyId, 'clients.block_contract_if_documents_missing', '0') === '1';
         $requireDeposit = (string) \App\Support\CompanyDefaults::get($companyId, 'contracts.require_deposit', '1') === '1';
+        // kyc_manual_approval_required : si activé, on refuse d'activer tant
+        // qu'un administrateur n'a pas manuellement passé le KYC en approved
+        // (même gate que require_compliance_before_contract, mais applicable
+        // seul — historiquement redondant avec la procédure KYC manuelle,
+        // explicité ici pour que l'option du panneau soit réellement
+        // observable).
+        if ((string) \App\Support\CompanyDefaults::get($companyId, 'clients.kyc_manual_approval_required', '0') === '1') {
+            $requireCompliance = true;
+        }
 
         if ($requireCompliance || $blockOnMissingDocs) {
             $customer = $locked->customer_id

@@ -44,7 +44,9 @@ export const CustomerForm: React.FC<{
   const [type, setType] = useState<CustomerType>(initial?.customer_type ?? 'PARTICULIER');
   const [customerCode, setCustomerCode] = useState(initial?.customer_code ?? '');
   const [status, setStatus] = useState<Customer['status']>(initial?.status ?? 'active');
-  const [language, setLanguage] = useState(initial?.preferred_language ?? 'fr');
+  const [language, setLanguage] = useState<string>(initial?.preferred_language ?? 'fr');
+  const [typeInitFromSettings, setTypeInitFromSettings] = useState(false);
+  const [langInitFromSettings, setLangInitFromSettings] = useState(false);
   const [branchId, setBranchId] = useState<string>(initial?.branch_id ?? '');
   const [sourceChannel, setSourceChannel] = useState(initial?.source_channel ?? '');
 
@@ -65,6 +67,27 @@ export const CustomerForm: React.FC<{
     queryFn: async () => (await companySettingsApi.get()).data,
     staleTime: 5 * 60 * 1000,
   });
+
+  // Paramètres → Clients : seed le formulaire avec le type et la langue
+  // par défaut la toute première fois que les settings arrivent (mode
+  // création uniquement, et uniquement si l'agent n'a pas déjà touché).
+  React.useEffect(() => {
+    if (mode !== 'create' || !settingsQ.data) return;
+    const defType = settingsQ.data.clients?.default_customer_type;
+    if (!typeInitFromSettings && !initial?.customer_type && defType === 'entreprise') {
+      setType('ENTREPRISE');
+      setTypeInitFromSettings(true);
+    } else if (!typeInitFromSettings) {
+      setTypeInitFromSettings(true);
+    }
+    const defLang = settingsQ.data.clients?.default_customer_language;
+    if (!langInitFromSettings && !initial?.preferred_language && defLang) {
+      setLanguage(defLang);
+      setLangInitFromSettings(true);
+    } else if (!langInitFromSettings) {
+      setLangInitFromSettings(true);
+    }
+  }, [mode, settingsQ.data, initial?.customer_type, initial?.preferred_language, typeInitFromSettings, langInitFromSettings]);
   const requiredCsv = type === 'ENTREPRISE'
     ? settingsQ.data?.clients?.required_documents_entreprise
     : settingsQ.data?.clients?.required_documents_individual;

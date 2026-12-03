@@ -14,6 +14,7 @@ import { CustomerForm } from '@/modules/customers/CustomerForm';
 import type { ScannedDocument } from '@/modules/customers/CustomerIdentityScanner';
 import { createCustomer, type CustomerCreatePayload } from '@/services/customersApi';
 import { listBranches, getSettings } from '@/services/adminApi';
+import { companySettingsApi } from '@/services/companySettingsApi';
 import { documentReaderApi } from '@/services/documentReaderApi';
 import { MissionCreationDrawer } from '@/modules/rentals/MissionCreationDrawer';
 import type { FromLeadNavState } from '@/modules/rentals/WebsiteLeadsPage';
@@ -188,13 +189,23 @@ export const ReservationsOpsPage: React.FC = () => {
     staleTime: 5 * 60_000,
   });
   const cSettings = contractSettingsQ.data?.data?.settings ?? {};
-  const lcdMaxDays = Number(cSettings.lcd_max_days) || 30;
+  // Configuration métier → Réservations : seuil LLD (en mois) + type par
+  // défaut quand les dates ne sont pas encore saisies.
+  const bizSettingsQ = useQuery({
+    queryKey: ['company-settings'],
+    queryFn: async () => (await companySettingsApi.get()).data,
+    enabled: hasBackend(),
+    staleTime: 5 * 60_000,
+  });
+  const lldThresholdMonths = Number(bizSettingsQ.data?.reservations?.lld_threshold_months) || 3;
+  const lcdMaxDays = Math.max(1, Math.round(lldThresholdMonths * 30));
+  const defaultReservationType = bizSettingsQ.data?.reservations?.default_type || 'SHORT_RENTAL';
 
   const [form, setForm] = useState({
     customer_id: '',
     vehicle_id: '',
     vehicle_ids: [] as string[],
-    reservation_type: 'SHORT_RENTAL',
+    reservation_type: defaultReservationType,
     desired_start_at: '',
     desired_end_at: '',
     pickup_address: '',
