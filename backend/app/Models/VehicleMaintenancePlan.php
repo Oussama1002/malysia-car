@@ -71,7 +71,17 @@ class VehicleMaintenancePlan extends Model
         if ($dueKm > 0 && $vehicleKm >= $dueKm) {
             return 'overdue';
         }
-        if ($dueKm > 0 && ($dueKm - $vehicleKm) <= 500) {
+        // Fenêtre de pré-alerte km : Paramètres → Notifications →
+        // `maintenance_warning_km` (défaut 1000). Avant, 500 km en dur.
+        $kmWindow = (int) \App\Support\CompanyDefaults::get(
+            $this->vehicle?->company_id,
+            'notifications.maintenance_warning_km',
+            1000,
+        );
+        if ($kmWindow <= 0) {
+            $kmWindow = 1000;
+        }
+        if ($dueKm > 0 && ($dueKm - $vehicleKm) <= $kmWindow) {
             return 'due_soon';
         }
 

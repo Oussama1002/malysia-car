@@ -14,7 +14,7 @@ use Illuminate\Console\Command;
  */
 class CheckReservationConfirmationsCommand extends Command
 {
-    protected $signature = 'driveflow:check-reservation-confirmations {--hours=48 : Look-ahead window before start date}';
+    protected $signature = 'driveflow:check-reservation-confirmations {--hours= : Look-ahead window before start date (defaults to reservations.confirmation_lead_hours setting)}';
     protected $description = 'Notify (with a WhatsApp confirmation link) about non-validée reservations starting soon';
 
     public function __construct(private readonly NotificationService $notifications)
@@ -24,7 +24,10 @@ class CheckReservationConfirmationsCommand extends Command
 
     public function handle(): int
     {
-        $hours = (int) $this->option('hours') ?: 48;
+        $hours = (int) $this->option('hours');
+        if ($hours <= 0) {
+            $hours = (int) \App\Support\CompanyDefaults::get(null, 'reservations.confirmation_lead_hours', 24) ?: 24;
+        }
         $windowEnd = now()->addHours($hours);
 
         $reservations = Reservation::query()

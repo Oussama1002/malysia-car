@@ -30,33 +30,47 @@ class ScanExpiriesForNotifications extends Command
 
     public function handle(NotificationService $notifications): int
     {
-        $days = (int) $this->option('days');
+        // La fenêtre de pré-alerte est pilotée par Paramètres → Notifications :
+        // une valeur par catégorie (`insurance_warning_days`, `tech_control_warning_days`,
+        // `vignette_warning_days`, `contract_expiry_warning_days`). L'option --days
+        // reste disponible pour outrepasser ponctuellement depuis la CLI.
+        $override = (int) $this->option('days');
         $today = Carbon::today();
-        $horizon = $today->copy()->addDays($days);
         $created = 0;
+
+        $insuranceDays = $override > 0 ? $override : (int) \App\Support\CompanyDefaults::get(null, 'notifications.insurance_warning_days', 30);
+        $techDays = $override > 0 ? $override : (int) \App\Support\CompanyDefaults::get(null, 'notifications.tech_control_warning_days', 30);
+        $vignetteDays = $override > 0 ? $override : (int) \App\Support\CompanyDefaults::get(null, 'notifications.vignette_warning_days', 30);
+        $contractDays = $override > 0 ? $override : (int) \App\Support\CompanyDefaults::get(null, 'notifications.contract_expiry_warning_days', 15);
 
         // ── Vehicle documents ────────────────────────────────────────────
         $docFields = [
-            'insurance_expiry' => ['Assurance', 'vehicle_insurance_expiry'],
-            'tech_control_expiry' => ['Visite technique', 'vehicle_technical_expiry'],
-            'vignette_expiry' => ['Vignette', 'vehicle_vignette_expiry'],
+            'insurance_expiry' => ['Assurance', 'vehicle_insurance_expiry', $insuranceDays],
+            'tech_control_expiry' => ['Visite technique', 'vehicle_technical_expiry', $techDays],
+            'vignette_expiry' => ['Vignette', 'vehicle_vignette_expiry', $vignetteDays],
         ];
 
+        $maxVehicleHorizon = $today->copy()->addDays(max($insuranceDays, $techDays, $vignetteDays));
+
         Vehicle::query()
-            ->where(function ($q) use ($docFields, $horizon) {
+            ->where(function ($q) use ($docFields, $maxVehicleHorizon) {
                 foreach (array_keys($docFields) as $col) {
-                    $q->orWhere(fn ($w) => $w->whereNotNull($col)->whereDate($col, '<=', $horizon));
+                    $q->orWhere(fn ($w) => $w->whereNotNull($col)->whereDate($col, '<=', $maxVehicleHorizon));
                 }
             })
             ->chunkById(200, function ($vehicles) use ($docFields, $today, $notifications, &$created) {
                 foreach ($vehicles as $vehicle) {
-                    foreach ($docFields as $col => [$label, $category]) {
+                    foreach ($docFields as $col => [$label, $category, $windowDays]) {
                         $date = $vehicle->{$col};
                         if (! $date) {
                             continue;
                         }
                         $due = Carbon::parse($date);
                         $dleft = $today->diffInDays($due, false);
+                        // Per-category window: skip anything still further out than the admin's threshold.
+                        if ($dleft > $windowDays) {
+                            continue;
+                        }
                         $vlabel = trim(($vehicle->brand_name ?? '').' '.($vehicle->model_name ?? '')).' '
                             .($vehicle->registration_number ?? '');
                         $when = $dleft < 0
@@ -79,9 +93,10 @@ class ScanExpiriesForNotifications extends Command
             });
 
         // ── Contracts reaching end date ──────────────────────────────────
+        $contractHorizon = $today->copy()->addDays($contractDays);
         Contract::query()
             ->whereNotNull('end_date')
-            ->whereDate('end_date', '<=', $horizon)
+            ->whereDate('end_date', '<=', $contractHorizon)
             ->whereIn('status', ['active', 'approved', 'awaiting signature'])
             ->chunkById(200, function ($contracts) use ($today, $notifications, &$created) {
                 foreach ($contracts as $contract) {

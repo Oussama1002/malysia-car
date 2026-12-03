@@ -1084,6 +1084,8 @@ class ReservationController extends Controller
             'is_financially_responsible' => ['nullable', 'boolean'],
         ]);
 
+        $this->assertSecondDriverLicense($reservation, $data);
+
         $driver = ReservationDriver::query()->create([
             'id'             => (string) Str::uuid(),
             'reservation_id' => $reservation->id,
@@ -1114,10 +1116,39 @@ class ReservationController extends Controller
             'is_financially_responsible' => ['nullable', 'boolean'],
         ]);
 
+        $merged = array_merge($driver->toArray(), $data);
+        $this->assertSecondDriverLicense($reservation, $merged);
+
         $driver->fill($data);
         $driver->save();
 
         return ApiResponse::success($driver);
+    }
+
+    /**
+     * clients.require_second_driver_license : si activé, un conducteur
+     * secondaire doit avoir un numéro de permis renseigné.
+     */
+    private function assertSecondDriverLicense(Reservation $reservation, array $data): void
+    {
+        $require = (string) \App\Support\CompanyDefaults::get(
+            $reservation->company_id,
+            'clients.require_second_driver_license',
+            '0',
+        ) === '1';
+        if (! $require) {
+            return;
+        }
+        $type = $data['driver_type'] ?? 'primary';
+        if ($type !== 'secondary') {
+            return;
+        }
+        $license = trim((string) ($data['license_number'] ?? ''));
+        if ($license === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'license_number' => [__('Numéro de permis obligatoire pour un conducteur secondaire.')],
+            ]);
+        }
     }
 
     public function destroyDriver(Request $request, Reservation $reservation, string $driverId): JsonResponse
