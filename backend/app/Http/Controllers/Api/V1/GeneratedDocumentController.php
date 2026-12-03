@@ -154,6 +154,15 @@ class GeneratedDocumentController extends Controller
     {
         $invoice = Invoice::with(['customer', 'lines'])->findOrFail($invoiceId);
 
+        // Mentions légales : Paramètres → Facturation permet à l'admin
+        // de saisir un bas de page (RIB, TVA intracommunautaire, mention
+        // de la loi Dahir…). Vide ou absent → le blade n'affiche rien.
+        $legalFooter = (string) \App\Support\CompanyDefaults::get(
+            $invoice->company_id ?? optional($request->user())->company_id,
+            'invoicing.legal_footer',
+            '',
+        );
+
         $doc = $this->pdf->render(
             view: 'pdf.invoice',
             data: [
@@ -161,6 +170,7 @@ class GeneratedDocumentController extends Controller
                 'customer' => $invoice->customer,
                 'lines' => $invoice->lines,
                 'company' => null,
+                'legalFooter' => $legalFooter,
                 'title' => 'Facture '.($invoice->invoice_number ?? $invoice->id),
                 'documentRef' => 'INV-'.($invoice->invoice_number ?? substr($invoice->id, 0, 8)),
             ],

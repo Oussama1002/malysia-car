@@ -163,10 +163,44 @@ class CustomerController extends Controller
             }
         }
 
+        // Garde âge minimum pour les particuliers : Paramètres → Clients
+        // fixe `min_client_age`. 0 = pas de limite. Le profil arrive dans
+        // `individual_profile.date_of_birth` (web + mobile) — on refuse
+        // avant d'ouvrir la transaction si la date est présente et trop
+        // récente, sans casser la création quand la DOB n'est pas renseignée.
+        $dob = $data['individual_profile']['date_of_birth'] ?? null;
+        if ($dob) {
+            $companyIdForAgeCheck = $data['company_id'] ?? optional($request->user())->company_id;
+            $minAge = (int) \App\Support\CompanyDefaults::get($companyIdForAgeCheck, 'clients.min_client_age', 0);
+            if ($minAge > 0) {
+                try {
+                    $age = \Carbon\Carbon::parse($dob)->age;
+                    if ($age < $minAge) {
+                        return ApiResponse::error(
+                            'Le client doit avoir au moins '.$minAge.' ans (âge calculé : '.$age.').',
+                            422,
+                            ['individual_profile.date_of_birth' => ['min_client_age']],
+                        );
+                    }
+                } catch (\Throwable) {
+                    // Date illisible : on laisse passer, la validation
+                    // standard du champ attrape déjà les formats invalides.
+                }
+            }
+        }
+
         $customer = DB::transaction(function () use ($data, $request) {
             $c = new Customer;
             $c->id = (string) Str::uuid();
-            $c->customer_code = $data['customer_code'] ?? $this->generateCustomerCode();
+            // La génération auto honore Paramètres → Clients
+            // (customer_code_prefix / _padding). Le toggle
+            // `customer_code_auto_generate` existe pour que l'admin
+            // puisse rendre la saisie du code obligatoire côté UI ;
+            // côté backend on retombe quand même sur la séquence si le
+            // code n'est pas fourni, sinon la ligne serait sans
+            // identifiant visible.
+            $companyId = $data['company_id'] ?? optional($request->user())->company_id;
+            $c->customer_code = $data['customer_code'] ?? $this->generateCustomerCode($companyId);
             $c->customer_type = $data['customer_type'];
             $c->status = $data['status'] ?? 'active';
             $c->risk_level = $data['risk_level'] ?? 'normal';
@@ -313,21 +347,27 @@ class CustomerController extends Controller
     }
 
     /**
-     * Generate a sequential customer code: CL-0001, CL-0002, ...
+     * Génère un code séquentiel honorant Paramètres → Clients
+     * (customer_code_prefix / _padding). Défauts historiques : « CL- »
+     * + 4 chiffres, pour que les clients existants restent bien ordonnés.
      */
-    private function generateCustomerCode(): string
+    private function generateCustomerCode(?string $companyId = null): string
     {
+        $prefix = (string) \App\Support\CompanyDefaults::get($companyId, 'clients.customer_code_prefix', 'CL-');
+        $padding = (int) \App\Support\CompanyDefaults::get($companyId, 'clients.customer_code_padding', 4);
+        $prefix = \App\Support\NumberingPrefix::normalize($prefix, 'CL-');
+        $padding = max(3, min(10, $padding));
+
         $latest = Customer::query()
-            ->where('customer_code', 'like', 'CL-%')
-            ->orderByDesc('customer_code')
+            ->where('customer_code', 'like', $prefix . '%')
+            ->orderByRaw('CAST(SUBSTRING(customer_code, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
             ->value('customer_code');
 
         $seq = 1;
-        if ($latest) {
-            $num = (int) substr($latest, 3);
-            $seq = $num + 1;
+        if ($latest && preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $latest, $m)) {
+            $seq = (int) $m[1] + 1;
         }
 
-        return 'CL-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
 }

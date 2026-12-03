@@ -149,6 +149,33 @@ class PaymentController extends Controller
             'allocations.*.notes' => ['nullable', 'string'],
         ]);
 
+        // Garde encaissement partiel : certaines agences refusent qu'un
+        // paiement de type « solde » soit inférieur au restant dû. Quand
+        // Paramètres → Paiements désactive `accept_partial`, on refuse un
+        // paiement « solde » qui ne couvre pas intégralement le reste à
+        // payer sur la facture visée. Les acomptes et avances n'ont pas de
+        // cible explicite — on ne les bloque pas.
+        if (($data['payment_type'] ?? null) === 'solde' && !empty($data['invoice_id'])) {
+            $companyId = optional($request->user())->company_id;
+            $acceptRaw = \App\Support\CompanyDefaults::get(
+                $companyId,
+                'payments.accept_partial',
+                '1',
+            );
+            $acceptPartial = !in_array((string) $acceptRaw, ['0', 'false', 'no'], true);
+            if (!$acceptPartial) {
+                $invoice = Invoice::find($data['invoice_id']);
+                $remaining = (float) ($invoice?->amount_due ?? 0);
+                if ($remaining > 0 && (float) $data['amount'] + 0.01 < $remaining) {
+                    return ApiResponse::error(
+                        'Les paiements partiels ne sont pas autorisés : le montant doit couvrir le solde ('.number_format($remaining, 2).').',
+                        422,
+                        ['amount' => ['partial_not_allowed']],
+                    );
+                }
+            }
+        }
+
         $payment = null;
         DB::transaction(function () use (&$payment, $data, $request) {
             $payment = Payment::create([
@@ -450,9 +477,18 @@ class PaymentController extends Controller
         $payment->recalculateAllocation();
     }
 
+    /**
+     * Honore Paramètres → Paiements (payment_number_prefix). On conserve
+     * la coupure mensuelle historique (PAY-202612-00001) pour ne pas
+     * mélanger les séquences entre deux mois quand la saisie reprend
+     * à 1. Le padding de 5 reste le défaut si rien n'est configuré.
+     */
     private function generatePaymentNumber(): string
     {
-        $prefix = 'PAY-' . now()->format('Ym') . '-';
+        $companyId = optional(request()?->user())->company_id;
+        $rawPrefix = (string) \App\Support\CompanyDefaults::get($companyId, 'payments.payment_number_prefix', 'PAY-');
+        $base = \App\Support\NumberingPrefix::normalize($rawPrefix, 'PAY-');
+        $prefix = $base . now()->format('Ym') . '-';
         $last = Payment::where('payment_number', 'like', $prefix . '%')
             ->orderByDesc('payment_number')->value('payment_number');
         $seq = $last ? (int) substr($last, strlen($prefix)) + 1 : 1;
@@ -484,9 +520,28 @@ class PaymentController extends Controller
             return;
         }
         $previous = $contract->status;
-        $contract->status = 'approved';
+
+        // Seuil d'approbation : si Paramètres → Contrats fixe un plafond
+        // (approval_threshold_mad), un contrat dont le montant engagé atteint
+        // ce seuil ne peut pas s'auto-approuver — il bascule en
+        // `pending_approval` et attend qu'un directeur confirme. Zéro ou
+        // non configuré = pas de plafond, comportement historique.
+        $threshold = (float) \App\Support\CompanyDefaults::get(
+            $contract->company_id,
+            'contracts.approval_threshold_mad',
+            0,
+        );
+        $amount = max(
+            (float) ($contract->base_amount ?? 0),
+            (float) ($contract->monthly_payment ?? 0) * 12,
+        );
+        if ($threshold > 0 && $amount >= $threshold) {
+            $contract->status = 'pending_approval';
+        } else {
+            $contract->status = 'approved';
+        }
         $contract->signed_at = $contract->signed_at ?? now();
-        if (\Schema::hasColumn('contracts', 'approved_by')) {
+        if (\Schema::hasColumn('contracts', 'approved_by') && $contract->status === 'approved') {
             $contract->approved_by = $actorUserId;
         }
         $contract->save();

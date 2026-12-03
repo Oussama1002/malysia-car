@@ -151,6 +151,28 @@ class ContractController extends Controller
             }
         }
 
+        // Garde contrats actifs par client : Paramètres → Clients peut
+        // plafonner le nombre de contrats actifs par client (0 = illimité).
+        // Évite qu'un même client cumule trois LCD sans que personne n'ait
+        // à surveiller — la règle est sauvegardée, autant qu'elle s'applique.
+        if (!empty($data['customer_id']) && !$isDirectorLevel) {
+            $companyId = $data['company_id'] ?? optional($request->user())->company_id;
+            $maxActive = (int) \App\Support\CompanyDefaults::get($companyId, 'clients.max_active_contracts_per_client', 0);
+            if ($maxActive > 0) {
+                $activeCount = Contract::query()
+                    ->where('customer_id', $data['customer_id'])
+                    ->whereIn('status', ['approved', 'active', 'signed'])
+                    ->count();
+                if ($activeCount >= $maxActive) {
+                    return ApiResponse::error(
+                        'Ce client a déjà '.$activeCount.' contrat(s) actif(s) — le plafond configuré est '.$maxActive.'.',
+                        422,
+                        ['customer_id' => ['max_active_contracts_reached']],
+                    );
+                }
+            }
+        }
+
         /** @var Contract $c */
         $c = DB::transaction(function () use ($data, $request) {
             $c = new Contract;
@@ -389,6 +411,7 @@ class ContractController extends Controller
             }
             if ((string) $locked->status === 'active') {
                 $this->assertContractPaymentReadyForActivation($locked);
+                $this->assertCustomerComplianceForActivation($locked);
             }
             if ((string) $locked->status === 'active' && $locked->vehicle_id) {
                 [$windowStart, $windowEnd] = $this->rentalAvailability->contractActiveWindow($locked);
@@ -520,6 +543,7 @@ class ContractController extends Controller
                 ->firstOrFail();
 
             $this->assertContractPaymentReadyForActivation($locked);
+            $this->assertCustomerComplianceForActivation($locked);
 
             if ($locked->vehicle_id) {
                 [$windowStart, $windowEnd] = $this->rentalAvailability->contractActiveWindow($locked);
@@ -830,6 +854,85 @@ class ContractController extends Controller
     }
 
     /**
+     * Honore les garde-fous admin de Configuration métier (onglet Clients /
+     * Contrats) au moment de l'activation :
+     *   - clients.require_compliance_before_contract : exige kyc_status='approved'
+     *   - clients.block_contract_if_documents_missing : exige les documents
+     *     listés dans clients.required_documents_individual/_entreprise
+     *   - contracts.require_deposit : exige au moins un paiement 'caution'
+     */
+    private function assertCustomerComplianceForActivation(Contract $locked): void
+    {
+        $companyId = $locked->company_id;
+        $requireCompliance = (string) \App\Support\CompanyDefaults::get($companyId, 'clients.require_compliance_before_contract', '0') === '1';
+        $blockOnMissingDocs = (string) \App\Support\CompanyDefaults::get($companyId, 'clients.block_contract_if_documents_missing', '0') === '1';
+        $requireDeposit = (string) \App\Support\CompanyDefaults::get($companyId, 'contracts.require_deposit', '1') === '1';
+
+        if ($requireCompliance || $blockOnMissingDocs) {
+            $customer = $locked->customer_id
+                ? \App\Models\Customer::query()->find($locked->customer_id)
+                : null;
+            if (! $customer) {
+                throw ValidationException::withMessages([
+                    'customer_id' => [__('Client introuvable — impossible de vérifier la conformité.')],
+                ]);
+            }
+
+            if ($requireCompliance) {
+                $kyc = \App\Models\CustomerKycCase::query()
+                    ->where('customer_id', $customer->id)
+                    ->orderByDesc('updated_at')
+                    ->first();
+                $status = $kyc?->kyc_status;
+                if ($status !== 'approved') {
+                    throw ValidationException::withMessages([
+                        'kyc_status' => [__('La conformité KYC du client doit être approuvée avant d\'activer le contrat.')],
+                    ]);
+                }
+            }
+
+            if ($blockOnMissingDocs) {
+                $type = $customer->customer_type ?? 'individual';
+                $csv = (string) \App\Support\CompanyDefaults::get(
+                    $companyId,
+                    $type === 'entreprise' ? 'clients.required_documents_entreprise' : 'clients.required_documents_individual',
+                    '',
+                );
+                $required = array_values(array_filter(array_map('trim', explode(',', $csv))));
+                if (! empty($required)) {
+                    $present = \App\Models\CustomerKycDocument::query()
+                        ->whereIn('kyc_case_id', \App\Models\CustomerKycCase::query()
+                            ->where('customer_id', $customer->id)
+                            ->pluck('id'))
+                        ->pluck('document_type')
+                        ->map(fn ($v) => (string) $v)
+                        ->unique()
+                        ->all();
+                    $missing = array_values(array_diff($required, $present));
+                    if (! empty($missing)) {
+                        throw ValidationException::withMessages([
+                            'documents' => [__('Documents client manquants : :list', ['list' => implode(', ', $missing)])],
+                        ]);
+                    }
+                }
+            }
+        }
+
+        if ($requireDeposit) {
+            $hasDeposit = Payment::query()
+                ->where('contract_id', $locked->id)
+                ->where('payment_type', 'caution')
+                ->whereNotIn('status', ['cancelled', 'failed', 'refunded'])
+                ->exists();
+            if (! $hasDeposit) {
+                throw ValidationException::withMessages([
+                    'deposit' => [__('Franchise d\'assurance (caution) obligatoire avant d\'activer le contrat.')],
+                ]);
+            }
+        }
+    }
+
+    /**
      * Ensure a reservation exists for this contract.
      * Business rule: every valid contract must have an associated reservation.
      * If no reservation exists for the same customer+vehicle+period, auto-create one.
@@ -954,19 +1057,33 @@ class ContractController extends Controller
         return 'RSV-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * Préfixe + padding configurables dans Paramètres → Contrats
+     * (settings.contracts.contract_number_prefix / _padding). Sur un
+     * environnement non configuré on retombe sur « CTR- » et 4 digits —
+     * la numérotation historique de la base. Le préfixe est normalisé
+     * (trim, uppercase) et le padding borné à [3, 10] pour éviter qu'une
+     * saisie admin ne produise « CTR-1 » ou un numéro à 100 chiffres.
+     */
     private function generateContractNumber(): string
     {
+        $companyId = optional(request()?->user())->company_id;
+        $prefix = (string) \App\Support\CompanyDefaults::get($companyId, 'contracts.contract_number_prefix', 'CTR-');
+        $padding = (int) \App\Support\CompanyDefaults::get($companyId, 'contracts.contract_number_padding', 4);
+        $prefix = \App\Support\NumberingPrefix::normalize($prefix, 'CTR-');
+        $padding = max(3, min(10, $padding));
+
         $latest = Contract::withoutGlobalScopes()
-            ->where('contract_number', 'like', 'CTR-%')
-            ->orderByRaw("CAST(SUBSTRING(contract_number, 5) AS UNSIGNED) DESC")
+            ->where('contract_number', 'like', $prefix . '%')
+            ->orderByRaw('CAST(SUBSTRING(contract_number, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
             ->value('contract_number');
 
         $seq = 1;
-        if ($latest && preg_match('/^CTR-(\d+)$/', $latest, $m)) {
+        if ($latest && preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $latest, $m)) {
             $seq = (int) $m[1] + 1;
         }
 
-        return 'CTR-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
 }
 

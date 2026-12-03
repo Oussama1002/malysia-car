@@ -154,6 +154,30 @@ class ReservationController extends Controller
             return ApiResponse::error('Un véhicule est requis.', 422);
         }
 
+        // Garde même-jour : certains gérants veulent s'assurer d'un délai
+        // de préparation (nettoyage, retour véhicule précédent). Quand
+        // Paramètres → Réservations désactive `allow_same_day_pickup`,
+        // un start = aujourd'hui est refusé — sauf en brouillon.
+        if (!($data['is_draft'] ?? false)) {
+            $companyId = optional($request->user())->company_id;
+            $allowSameDayRaw = \App\Support\CompanyDefaults::get(
+                $companyId,
+                'reservations.allow_same_day_pickup',
+                '1',
+            );
+            $allowSameDay = !in_array((string) $allowSameDayRaw, ['0', 'false', 'no'], true);
+            if (!$allowSameDay) {
+                $startDate = \Carbon\Carbon::parse($data['desired_start_at'])->toDateString();
+                if ($startDate === now()->toDateString()) {
+                    return ApiResponse::error(
+                        'La prise en charge le jour même n\'est pas autorisée par les paramètres de l\'agence.',
+                        422,
+                        ['desired_start_at' => ['same_day_pickup_disabled']],
+                    );
+                }
+            }
+        }
+
         // Garde liste noire. Un client blacklisté ne peut pas ouvrir une
         // nouvelle réservation quand `settings.clients.blacklist_blocks_new_reservations`
         // est actif (défaut : actif — c'est la règle métier d'AGENTS.md §5.1

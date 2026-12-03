@@ -135,8 +135,21 @@ class InvoiceController extends Controller
                 'contract_id' => $data['contract_id'] ?? null,
                 'sale_id' => $data['sale_id'] ?? null,
                 'issue_date' => $data['issue_date'],
-                'due_date' => $data['due_date'] ?? null,
-                'currency_code' => $data['currency_code'] ?? 'MAD',
+                // Échéance : si l'agent la saisit on la respecte. Sinon
+                // on applique la règle Paramètres → Facturation :
+                // `issue_date_plus_net` ajoute `default_net_days` à la date
+                // d'émission, `reservation_end` laisse `null` (l'échéance
+                // sera alignée sur la fin de location par le service qui
+                // produit la facture depuis un contrat).
+                'due_date' => $data['due_date'] ?? $this->resolveDueDate(
+                    $data['issue_date'],
+                    optional($request->user())->company_id,
+                ),
+                'currency_code' => $data['currency_code'] ?? \App\Support\CompanyDefaults::get(
+                    optional($request->user())->company_id,
+                    'invoicing.currency_code',
+                    'MAD',
+                ),
                 'discount_amount' => $data['discount_amount'] ?? 0,
                 'status' => 'draft',
                 'notes' => $data['notes'] ?? null,
@@ -352,18 +365,60 @@ class InvoiceController extends Controller
         return ApiResponse::success($invoice->fresh(['lines', 'customer']), null, null, 201);
     }
 
+    /**
+     * Applique la règle Paramètres → Facturation :
+     *  - `issue_date_plus_net` : échéance = issue_date + N jours
+     *    (défaut 30, piloté par `default_net_days`).
+     *  - `reservation_end` : on laisse null ; la facture produite depuis
+     *    un contrat/réservation est datée par le service qui connait la
+     *    fin de location — sans contexte ici, null est préférable à une
+     *    date arbitraire.
+     */
+    private function resolveDueDate(string $issueDate, ?string $companyId): ?string
+    {
+        $source = (string) \App\Support\CompanyDefaults::get(
+            $companyId,
+            'invoicing.due_date_source',
+            'reservation_end',
+        );
+        if ($source !== 'issue_date_plus_net') {
+            return null;
+        }
+        $netDays = (int) \App\Support\CompanyDefaults::get(
+            $companyId,
+            'invoicing.default_net_days',
+            30,
+        );
+        if ($netDays < 0) {
+            $netDays = 0;
+        }
+
+        return \Carbon\Carbon::parse($issueDate)->addDays($netDays)->toDateString();
+    }
+
+    /**
+     * Honore Paramètres → Facturation (invoice_number_prefix / _padding).
+     * Reprend « FAC- » / 4 chiffres par défaut pour préserver la
+     * numérotation historique de l'agence.
+     */
     private function generateInvoiceNumber(): string
     {
+        $companyId = optional(request()?->user())->company_id;
+        $prefix = (string) \App\Support\CompanyDefaults::get($companyId, 'invoicing.invoice_number_prefix', 'FAC-');
+        $padding = (int) \App\Support\CompanyDefaults::get($companyId, 'invoicing.invoice_number_padding', 4);
+        $prefix = \App\Support\NumberingPrefix::normalize($prefix, 'FAC-');
+        $padding = max(3, min(10, $padding));
+
         $latest = Invoice::query()
-            ->where('invoice_number', 'like', 'FAC-%')
-            ->orderByRaw("CAST(SUBSTRING(invoice_number, 5) AS UNSIGNED) DESC")
+            ->where('invoice_number', 'like', $prefix . '%')
+            ->orderByRaw('CAST(SUBSTRING(invoice_number, ?) AS UNSIGNED) DESC', [strlen($prefix) + 1])
             ->value('invoice_number');
 
         $seq = 1;
-        if ($latest && preg_match('/^FAC-(\d+)$/', $latest, $m)) {
+        if ($latest && preg_match('/^' . preg_quote($prefix, '/') . '(\d+)$/', $latest, $m)) {
             $seq = (int) $m[1] + 1;
         }
 
-        return 'FAC-' . str_pad($seq, 4, '0', STR_PAD_LEFT);
+        return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
 }

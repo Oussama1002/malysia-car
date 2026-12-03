@@ -63,4 +63,10 @@
         Paiement à réception. Tout retard expose à des pénalités au taux légal en vigueur ainsi qu'à
         une indemnité forfaitaire de 40 € pour frais de recouvrement.
     </p>
+
+    @if(!empty($legalFooter))
+        <p class="muted" style="margin-top:10px; border-top:1px solid #ddd; padding-top:8px; white-space:pre-line">
+            {{ $legalFooter }}
+        </p>
+    @endif
 @endsection
