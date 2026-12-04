@@ -20,6 +20,10 @@ class CreditApplicationResource extends JsonResource
         return [
             'id' => $a->id,
             'customerId' => $a->customer_id,
+            // Display name so UI lists can show the customer directly
+            // instead of a raw UUID. Loaded via `with('customer')` on index/show.
+            'customerName' => optional($a->relationLoaded('customer') ? $a->customer : null)?->full_name,
+            'customerCode' => optional($a->relationLoaded('customer') ? $a->customer : null)?->customer_code,
             'vehicleId' => $a->vehicle_id,
             'applicationType' => $a->application_type,
             'requestedAmount' => $a->requested_amount !== null ? (float) $a->requested_amount : null,

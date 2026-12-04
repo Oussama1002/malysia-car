@@ -39,6 +39,7 @@ export const GROUPS: NavGroup[] = [
     icon: 'coin',
     items: [
       { to: '/dashboard/finance', module: 'dashboard', labelKey: 'nav.financeDashboard', icon: 'home' },
+      { to: '/dashboard/risk', module: 'dashboard', labelKey: 'nav.riskDashboard', icon: 'alert' },
       { to: '/finance/payments', module: 'finance', labelKey: 'nav.payments', icon: 'coin' },
       { to: '/finance/invoices', module: 'finance', labelKey: 'nav.invoices', icon: 'receipt' },
       { to: '/finance/treasury', module: 'finance', labelKey: 'nav.treasury', icon: 'trend-up' },

@@ -14,7 +14,7 @@ import { StatusBadge } from '@/modules/shared/components/StatusBadge';
 import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { EmptyState } from '@/modules/shared/components/EmptyState';
 import { KpiCard } from '@/modules/shared/components/KpiCard';
-import { formatCurrencyMad } from '@/modules/shared/formatters';
+import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 import { DateField } from '@/modules/shared/components/DateField';
 
 const STAGES: ArrearsStage[] = ['new', 'reminder_1', 'reminder_2', 'formal_notice', 'promise', 'legal', 'repossession', 'closed'];
@@ -162,7 +162,7 @@ export const ArrearsDashboardPage: React.FC = () => {
                     </span>
                   </td>
                   <td><StatusBadge label={ARREARS_STAGE_LABEL[c.stage]} tone={arrearsStageTone(c.stage)} /></td>
-                  <td className="text-slate-500 text-xs">{c.next_action_date ?? '—'}</td>
+                  <td className="text-slate-500 text-xs">{c.next_action_date ? formatDate(c.next_action_date) : '—'}</td>
                   <td className="px-2">
                     <Link to={`/arrears/${c.id}`} className="df-btn df-btn--ghost text-xs">Dossier →</Link>
                   </td>

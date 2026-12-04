@@ -38,7 +38,7 @@ class CreditApplicationController extends Controller
         }
 
         $per = min(100, max(1, (int) $request->query('per_page', 50)));
-        $page = $q->orderByDesc('updated_at')->paginate($per);
+        $page = $q->with('customer')->orderByDesc('updated_at')->paginate($per);
 
         return ApiResponse::success(
             CreditApplicationResource::collection($page->items())->resolve($request),
@@ -53,7 +53,7 @@ class CreditApplicationController extends Controller
 
     public function show(Request $request, CreditApplication $creditApplication): JsonResponse
     {
-        $creditApplication->load(['decisions', 'scores']);
+        $creditApplication->load(['decisions', 'scores', 'customer']);
 
         return ApiResponse::success([
             'application' => (new CreditApplicationResource($creditApplication))->resolve($request),
