@@ -114,6 +114,34 @@ const VALUE_TRANSLATIONS: Record<string, string> = {
   // Misc
   enabled:                  'Activé',
   disabled:                 'Désactivé',
+  // Notification channels
+  in_app:                   'In-app',
+  email:                    'E-mail',
+  sms:                      'SMS',
+  push:                     'Push',
+  whatsapp:                 'WhatsApp',
+  // Notification categories
+  'kyc.pending_validation': 'KYC – validation en attente',
+  'kyc.document_uploaded':  'KYC – document téléversé',
+  'kyc.document_verified':  'KYC – document vérifié',
+  'kyc.document_rejected':  'KYC – document rejeté',
+  'kyc.approved':           'KYC – approuvé',
+  'kyc.rejected':           'KYC – rejeté',
+  'contract.pending_approval': 'Contrat – en attente d\'approbation',
+  'contract.approved':      'Contrat – approuvé',
+  'contract.activated':     'Contrat – activé',
+  'contract.terminated':    'Contrat – résilié',
+  'invoice.overdue':        'Facture en retard',
+  'payment.received':       'Paiement reçu',
+  'arrears.detected':       'Impayé détecté',
+  'arrears.escalated':      'Impayé escaladé',
+  'gps.alert':              'Alerte GPS',
+  'gps.unknown_device':     'GPS – appareil inconnu',
+  'fleet.accident_declared':'Accident déclaré',
+  'signature.sent':         'Signature envoyée',
+  'signature.voided':       'Signature annulée',
+  'signature.signed':       'Signature signée',
+  'signature.declined':     'Signature refusée',
 };
 
 /** French labels for audit action types */
@@ -167,6 +195,10 @@ function translateValue(s: string): string {
 /** Format a raw field value into a human-friendly string */
 function formatValue(key: string, raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return '—';
+  if (Array.isArray(raw)) {
+    if (raw.length === 0) return '—';
+    return raw.map((item) => formatValue(key, item)).join(', ');
+  }
   const s = typeof raw === 'object' ? JSON.stringify(raw) : String(raw);
 
   // UUID → short professional ID
@@ -223,7 +255,25 @@ const FIELD_LABELS: Record<string, string> = {
   monthly_payment:      'Mensualité',
   base_amount:          'Montant de base',
   down_payment_amount:  'Apport',
-  deposit_amount:       'Caution',
+  deposit_amount:       "Franchise d'assurance",
+  channels:             'Canaux',
+  category:             'Catégorie',
+  priority:             'Priorité',
+  template:             'Modèle',
+  template_id:          'Modèle',
+  subject:              'Objet',
+  title:                'Titre',
+  body:                 'Contenu',
+  recipient:            'Destinataire',
+  recipient_email:      'Destinataire e-mail',
+  recipient_phone:      'Destinataire téléphone',
+  recipient_user_id:    'Destinataire',
+  sent_at:              'Envoyé le',
+  scheduled_at:         'Planifié le',
+  delivered_at:         'Livré le',
+  read_at:              'Lu le',
+  source:               'Origine',
+  module:               'Module',
   duration_months:      'Durée (mois)',
   allowed_km:           'Km autorisés',
   excess_km_rate:       'Tarif km excédent',
