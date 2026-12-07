@@ -7,6 +7,7 @@ use App\Http\Responses\ApiResponse;
 use App\Models\AccidentDocument;
 use App\Models\Vehicle;
 use App\Models\VehicleAccident;
+use App\Services\AccidentFinanceService;
 use App\Services\AccidentService;
 use App\Services\AuditLogger;
 use App\Services\NotificationService;
@@ -27,6 +28,7 @@ class VehicleAccidentController extends Controller
     public function __construct(
         private AccidentService $svc,
         private readonly NotificationService $notifications,
+        private readonly AccidentFinanceService $finance,
     ) {}
 
     /** GET /v1/vehicles/{vehicle}/accidents */
@@ -408,23 +410,109 @@ class VehicleAccidentController extends Controller
         ];
     }
 
-    /** GET /v1/accidents/{accident}/finance-summary — placeholder (slice 3 étoffe). */
+    /** GET /v1/accidents/{accident}/finance-summary */
     public function financeSummary(VehicleAccident $accident): JsonResponse
     {
-        $final = (float) ($accident->final_cost ?? 0);
-        $estimated = (float) ($accident->estimated_damage_cost ?? 0);
-        $deductible = (float) $accident->deductible_withheld_mad;
-        $reimbursement = (float) $accident->reimbursement_received_mad;
-        $netCost = $final - $deductible - $reimbursement;
+        return ApiResponse::success($this->finance->summary($accident));
+    }
+
+    /** POST /v1/accidents/{accident}/deductible-withholding */
+    public function withholdDeductible(Request $request, VehicleAccident $accident): JsonResponse
+    {
+        $data = $request->validate([
+            'amount_mad' => ['required', 'numeric', 'min:0.01'],
+            'note'       => ['nullable', 'string', 'max:500'],
+            'payment_id' => ['nullable', 'uuid'],
+        ]);
+
+        try {
+            $payment = $this->finance->withholdDeductible(
+                $accident,
+                (float) $data['amount_mad'],
+                $request->user(),
+                $data['note'] ?? null,
+                $data['payment_id'] ?? null,
+            );
+        } catch (RuntimeException $e) {
+            return ApiResponse::error($e->getMessage(), 422);
+        }
 
         return ApiResponse::success([
-            'estimated'               => $estimated,
-            'final'                   => $final,
-            'deductibleWithheld'      => $deductible,
-            'reimbursementReceived'   => $reimbursement,
-            'thirdPartyRecoveryPaid'  => 0.0,
-            'netCost'                 => $netCost,
-            'openBalance'             => max(0.0, $netCost),
+            'payment' => [
+                'id'            => $payment->id,
+                'paymentNumber' => $payment->payment_number,
+                'amount'        => (float) $payment->amount,
+                'paymentDate'   => $payment->payment_date?->toDateString(),
+            ],
+            'summary' => $this->finance->summary($accident->fresh()),
+        ], null, null, 201);
+    }
+
+    /** POST /v1/accidents/{accident}/insurer-reimbursement */
+    public function recordReimbursement(Request $request, VehicleAccident $accident): JsonResponse
+    {
+        $data = $request->validate([
+            'amount_mad'     => ['required', 'numeric', 'min:0.01'],
+            'received_on'    => ['required', 'date'],
+            'payment_method' => ['required', 'in:cash,bank_transfer,check,card,compensation,wallet'],
+            'reference'      => ['nullable', 'string', 'max:160'],
+            'note'           => ['nullable', 'string', 'max:500'],
         ]);
+
+        try {
+            $payment = $this->finance->recordInsurerReimbursement(
+                $accident,
+                (float) $data['amount_mad'],
+                $data['received_on'],
+                $data['payment_method'],
+                $request->user(),
+                $data['reference'] ?? null,
+                $data['note'] ?? null,
+            );
+        } catch (RuntimeException $e) {
+            return ApiResponse::error($e->getMessage(), 422);
+        }
+
+        return ApiResponse::success([
+            'payment' => [
+                'id'            => $payment->id,
+                'paymentNumber' => $payment->payment_number,
+                'amount'        => (float) $payment->amount,
+                'paymentDate'   => $payment->payment_date?->toDateString(),
+            ],
+            'summary' => $this->finance->summary($accident->fresh()),
+        ], null, null, 201);
+    }
+
+    /** POST /v1/accidents/{accident}/third-party-invoice */
+    public function generateRecoveryInvoice(Request $request, VehicleAccident $accident): JsonResponse
+    {
+        $data = $request->validate([
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'due_date' => ['nullable', 'date'],
+        ]);
+
+        try {
+            $invoice = $this->finance->generateThirdPartyInvoice(
+                $accident,
+                $request->user(),
+                $data['tax_rate'] ?? null,
+                $data['due_date'] ?? null,
+            );
+        } catch (RuntimeException $e) {
+            return ApiResponse::error($e->getMessage(), 422);
+        }
+
+        return ApiResponse::success([
+            'invoice' => [
+                'id'            => $invoice->id,
+                'invoiceNumber' => $invoice->invoice_number,
+                'totalAmount'   => (float) $invoice->total_amount,
+                'issueDate'     => $invoice->issue_date?->toDateString(),
+                'dueDate'       => $invoice->due_date?->toDateString(),
+                'status'        => $invoice->status,
+            ],
+            'summary' => $this->finance->summary($accident->fresh()),
+        ], null, null, 201);
     }
 }

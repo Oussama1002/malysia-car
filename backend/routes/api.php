@@ -412,6 +412,12 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:accidents.manage');
         Route::delete('accidents/{accident}/documents/{doc}', [VehicleAccidentController::class, 'deleteDocument'])
             ->middleware('permission:accidents.transition');
+        Route::post('accidents/{accident}/deductible-withholding', [VehicleAccidentController::class, 'withholdDeductible'])
+            ->middleware('permission:accidents.finance');
+        Route::post('accidents/{accident}/insurer-reimbursement', [VehicleAccidentController::class, 'recordReimbursement'])
+            ->middleware('permission:accidents.finance');
+        Route::post('accidents/{accident}/third-party-invoice', [VehicleAccidentController::class, 'generateRecoveryInvoice'])
+            ->middleware('permission:accidents.finance');
 
         // Vehicle full history & costs
         Route::get('vehicles/{vehicle}/history', [VehicleAccidentController::class, 'history'])

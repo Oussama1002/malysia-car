@@ -132,7 +132,8 @@ class PaymentController extends Controller
             'branch_id' => ['nullable', 'uuid'],
             'bank_account_id' => ['nullable', 'uuid'],
             'payment_method' => ['required', 'in:cash,bank_transfer,check,card,compensation,wallet'],
-            'payment_type' => ['nullable', 'string', 'in:avance,acompte,paiement_location,solde,caution,penalite,utilisation_avoir'],
+            'payment_type' => ['nullable', 'string', 'in:avance,acompte,paiement_location,solde,caution,penalite,utilisation_avoir,deductible_withholding,insurer_reimbursement,third_party_recovery'],
+            'accident_id' => ['nullable', 'integer'],
             'payment_direction' => ['nullable', 'in:incoming,outgoing'],
             'amount' => ['required', 'numeric', 'min:0'],
             'currency_code' => ['nullable', 'string', 'size:3'],
@@ -155,6 +156,20 @@ class PaymentController extends Controller
         // paiement « solde » qui ne couvre pas intégralement le reste à
         // payer sur la facture visée. Les acomptes et avances n'ont pas de
         // cible explicite — on ne les bloque pas.
+        // Les 3 payment_type sinistre ne se posent jamais depuis /payments :
+        // ils sont le produit d'AccidentFinanceService (accidents.finance).
+        // On refuse ici pour éviter qu'un agent les saisisse à la main et
+        // contourne le side effect (mise à jour deductible_withheld_mad /
+        // reimbursement_received_mad + audit financialAction + auto-close).
+        $sinistreTypes = ['deductible_withholding', 'insurer_reimbursement', 'third_party_recovery'];
+        if (in_array(($data['payment_type'] ?? null), $sinistreTypes, true)) {
+            return ApiResponse::error(
+                "Ce type de paiement s'enregistre depuis la fiche sinistre, pas depuis l'écran paiements.",
+                422,
+                ['payment_type' => ['sinistre_route_required']],
+            );
+        }
+
         if (($data['payment_type'] ?? null) === 'solde' && !empty($data['invoice_id'])) {
             $companyId = optional($request->user())->company_id;
             $acceptRaw = \App\Support\CompanyDefaults::get(
