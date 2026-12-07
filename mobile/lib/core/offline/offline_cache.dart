@@ -212,9 +212,9 @@ class PendingQueueController extends StateNotifier<List<PendingOp>> {
   /// remonter dans [errors] pour que l'écran les montre à l'agent.
   Future<({int flushed, List<String> errors})> flush(Dio dio) async {
     final cache = _cache;
-    if (cache == null) return (flushed: 0, errors: const []);
+    if (cache == null) return (flushed: 0, errors: <String>[]);
     final queue = [...cache.pending()];
-    if (queue.isEmpty) return (flushed: 0, errors: const []);
+    if (queue.isEmpty) return (flushed: 0, errors: <String>[]);
     final errors = <String>[];
     int done = 0;
     while (queue.isNotEmpty) {
