@@ -15,11 +15,18 @@ use Illuminate\Support\Facades\DB;
  * uniquement les paires que cette migration a insérées.
  */
 return new class extends Migration {
-    /** @var array<int, array{code: string, module: string, description: string}> */
+    /**
+     * @var array<int, array{code: string, module_name: string, action_name: string, description: string}>
+     *
+     * La table `permissions` (migration 2026_04_23_100000) utilise les
+     * colonnes `module_name` + `action_name` — pas `module` comme supposé
+     * dans le premier jet. `action_name` est NOT NULL, donc on dérive la
+     * valeur du suffixe du code (`accidents.finance` → `finance`).
+     */
     private const PERMISSIONS = [
-        ['code' => 'accidents.finance', 'module' => 'fleet', 'description' => 'Enregistrer franchise / indemnité / recouvrement sinistre'],
-        ['code' => 'insurance_policies.view', 'module' => 'fleet', 'description' => "Voir les polices d'assurance véhicule"],
-        ['code' => 'insurance_policies.manage', 'module' => 'fleet', 'description' => "Gérer les polices d'assurance véhicule"],
+        ['code' => 'accidents.finance', 'module_name' => 'fleet', 'action_name' => 'finance', 'description' => 'Enregistrer franchise / indemnité / recouvrement sinistre'],
+        ['code' => 'insurance_policies.view', 'module_name' => 'fleet', 'action_name' => 'view', 'description' => "Voir les polices d'assurance véhicule"],
+        ['code' => 'insurance_policies.manage', 'module_name' => 'fleet', 'action_name' => 'manage', 'description' => "Gérer les polices d'assurance véhicule"],
     ];
 
     /** @var array<string, array<int, string>> */
@@ -33,8 +40,6 @@ return new class extends Migration {
 
     public function up(): void
     {
-        $now = now();
-
         foreach (self::PERMISSIONS as $perm) {
             $existing = DB::table('permissions')->where('code', $perm['code'])->value('id');
             if ($existing) {
@@ -42,7 +47,8 @@ return new class extends Migration {
             }
             DB::table('permissions')->insert([
                 'code' => $perm['code'],
-                'module' => $perm['module'],
+                'module_name' => $perm['module_name'],
+                'action_name' => $perm['action_name'],
                 'description' => $perm['description'],
             ]);
         }
