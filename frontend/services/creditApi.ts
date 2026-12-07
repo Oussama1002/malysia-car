@@ -5,6 +5,8 @@ type ApiListResponse<T> = { data: T[]; meta?: unknown; links?: unknown };
 export type CreditApplicationDto = {
   id: string;
   customerId: string;
+  customerName?: string | null;
+  customerCode?: string | null;
   vehicleId?: string | null;
   applicationType: string;
   requestedAmount: number;
@@ -19,6 +21,18 @@ export type CreditApplicationDto = {
   decidedAt?: string | null;
   rejectionReason?: string | null;
   createdAt?: string | null;
+};
+
+export type CreateCreditApplicationInput = {
+  customer_id: string;
+  vehicle_id?: string;
+  application_type: string;
+  requested_amount: number;
+  down_payment_amount?: number;
+  requested_duration_months: number;
+  monthly_income?: number;
+  monthly_debt?: number;
+  branch_id?: string;
 };
 
 export type CreditApplicationDetailResponse = {
@@ -50,6 +64,14 @@ export const creditApi = {
       throw new Error('Backend API is required for credit module.');
     }
     const res = await apiClient<ApiListResponse<CreditApplicationDto>>(endpoints.credit.applications);
+    return res.data;
+  },
+
+  async create(input: CreateCreditApplicationInput): Promise<CreditApplicationDto> {
+    const res = await apiClient<{ data: CreditApplicationDto }>(endpoints.credit.applications, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
     return res.data;
   },
 

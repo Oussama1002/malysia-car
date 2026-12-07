@@ -141,6 +141,9 @@ export const CustomerDetailPage: React.FC = () => {
           </div>
           {/* Wallet balance chip — clickable to open wallet tab */}
           <WalletBalanceChip customerId={customer.id} onOpen={() => setTab('wallet')} />
+          <Link to={`/customers/${customer.id}/statement`} className="df-btn df-btn--ghost text-xs">
+            Relevé de compte →
+          </Link>
         </div>
       </header>
 

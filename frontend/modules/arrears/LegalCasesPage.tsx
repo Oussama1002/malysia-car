@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listLegalCases, type LegalCase } from '@/services/arrearsApi';
 import { StatusBadge } from '@/modules/shared/components/StatusBadge';
 import { EmptyState } from '@/modules/shared/components/EmptyState';
-import { formatCurrencyMad } from '@/modules/shared/formatters';
+import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 
 const CASE_TYPE_LABEL: Record<LegalCase['case_type'], string> = {
   recovery: 'Recouvrement',
@@ -104,7 +104,7 @@ export const LegalCasesPage: React.FC = () => {
                   <td className="text-slate-600">{c.lawyer_name ?? '—'}</td>
                   <td className="text-slate-600">{c.court_name ?? '—'}</td>
                   <td className="text-right font-mono">{formatCurrencyMad(Number(c.claimed_amount))}</td>
-                  <td className="text-slate-500 text-xs">{c.hearing_date ?? '—'}</td>
+                  <td className="text-slate-500 text-xs">{c.hearing_date ? formatDate(c.hearing_date) : '—'}</td>
                   <td><StatusBadge label={STATUS_LABEL[c.status]} tone={STATUS_TONE[c.status]} /></td>
                   <td className="px-2">
                     <Link to={`/arrears/legal/${c.id}`} className="df-btn df-btn--ghost text-xs">Détail →</Link>

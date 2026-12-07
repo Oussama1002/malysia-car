@@ -18,9 +18,12 @@ const RANGES: { k: DashboardRange; label: string }[] = [
   { k: 'ytd', label: 'YTD' },
 ];
 
+// Backend returns `check` (PaymentMethodNormalizer), but legacy rows may
+// still carry `cheque` — accept both so the pie doesn't show a raw enum.
 const METHOD_LABEL: Record<string, string> = {
   cash: 'Espèces',
   bank_transfer: 'Virement',
+  check: 'Chèque',
   cheque: 'Chèque',
   card: 'Carte',
   direct_debit: 'Prélèvement',

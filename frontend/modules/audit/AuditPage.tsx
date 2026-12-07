@@ -431,18 +431,112 @@ const DIFF_FIELD_FR: Record<string, string> = {
   company_id: 'Société',
   role_ids: 'Rôles',
   branch_ids: 'Agences',
+  // Notifications & outbound
+  channels: 'Canaux',
+  category: 'Catégorie',
+  module: 'Module',
+  priority: 'Priorité',
+  template: 'Modèle',
+  template_id: 'Modèle',
+  subject: 'Objet',
+  title: 'Titre',
+  body: 'Contenu',
+  recipient: 'Destinataire',
+  recipient_email: 'Destinataire e-mail',
+  recipient_phone: 'Destinataire téléphone',
+  recipient_user_id: 'Destinataire',
+  sent_at: 'Envoyé le',
+  scheduled_at: 'Planifié le',
+  delivered_at: 'Livré le',
+  read_at: 'Lu le',
+  // Finance
+  amount: 'Montant',
+  payment_type: 'Type de paiement',
+  deposit_amount: "Franchise d'assurance",
+  deposit_type: 'Type de franchise',
+  invoice_id: 'Facture',
+  payment_id: 'Paiement',
+  due_date: "Date d'échéance",
+  issue_date: 'Date d\'émission',
+  paid_at: 'Payé le',
+  // Flotte / rentals
+  pickup_at: 'Prise en charge',
+  return_at: 'Restitution',
+  mileage_out: 'Kilométrage départ',
+  mileage_in: 'Kilométrage retour',
+  fuel_level_out: 'Carburant départ',
+  fuel_level_in: 'Carburant retour',
+  registration_number: 'Immatriculation',
+  notes: 'Notes',
+  internal_notes: 'Notes internes',
+  cancellation_reason: "Motif d'annulation",
+  source: 'Origine',
+};
+
+/** Codes catégorie des notifications (ex. invoice.overdue → Facture en retard). */
+const CATEGORY_FR: Record<string, string> = {
+  'kyc.pending_validation': 'KYC – validation en attente',
+  'kyc.document_uploaded': 'KYC – document téléversé',
+  'kyc.document_verified': 'KYC – document vérifié',
+  'kyc.document_rejected': 'KYC – document rejeté',
+  'kyc.approved': 'KYC – approuvé',
+  'kyc.rejected': 'KYC – rejeté',
+  'contract.pending_approval': 'Contrat – en attente d\'approbation',
+  'contract.approved': 'Contrat – approuvé',
+  'contract.activated': 'Contrat – activé',
+  'contract.terminated': 'Contrat – résilié',
+  'invoice.overdue': 'Facture en retard',
+  'payment.received': 'Paiement reçu',
+  'arrears.detected': 'Impayé détecté',
+  'arrears.escalated': 'Impayé escaladé',
+  'gps.alert': 'Alerte GPS',
+  'gps.unknown_device': 'GPS – appareil inconnu',
+  'fleet.accident_declared': 'Accident déclaré',
+  'signature.sent': 'Signature envoyée',
+  'signature.voided': 'Signature annulée',
+  'signature.signed': 'Signature signée',
+  'signature.declined': 'Signature refusée',
+};
+
+/** Canaux d'envoi stockés en anglais. */
+const CHANNEL_FR: Record<string, string> = {
+  in_app: 'In-app',
+  email: 'E-mail',
+  sms: 'SMS',
+  push: 'Push',
+  whatsapp: 'WhatsApp',
 };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-function formatDiffValue(key: string, val: unknown): string {
-  if (val === null || val === undefined) return '—';
-  const s = String(val);
+function translateScalar(key: string, raw: unknown): string {
+  if (raw === null || raw === undefined || raw === '') return '—';
+  if (typeof raw === 'boolean') return raw ? 'Oui' : 'Non';
+  const s = String(raw);
   if (UUID_PATTERN.test(s)) {
     const k = key.toLowerCase();
     const prefix = k.includes('vehicle') ? 'VHL' : k.includes('customer') ? 'CLT' : k.includes('contract') ? 'CTR' : k.includes('reservation') ? 'RSV' : k.includes('user') ? 'USR' : 'ID';
     return `${prefix}-${s.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
   }
+  const k = key.toLowerCase();
+  if (k === 'category' && CATEGORY_FR[s]) return CATEGORY_FR[s];
+  if ((k === 'channels' || k === 'channel') && CHANNEL_FR[s]) return CHANNEL_FR[s];
   if (STATUS_FR[s]) return STATUS_FR[s];
   return s;
+}
+function formatDiffValue(key: string, val: unknown): string {
+  if (val === null || val === undefined) return '—';
+  if (Array.isArray(val)) {
+    if (val.length === 0) return '—';
+    return val.map((item) => translateScalar(key, item)).join(', ');
+  }
+  if (typeof val === 'object') {
+    // Un objet JSON brut n'a pas de sens pour l'agent : on l'évite.
+    try {
+      return JSON.stringify(val);
+    } catch {
+      return String(val);
+    }
+  }
+  return translateScalar(key, val);
 }
 function formatDiffData(data: Record<string, unknown>): React.ReactNode {
   const entries = Object.entries(data).filter(([k]) => !['id', 'company_id', 'created_at', 'updated_at', 'deleted_at'].includes(k));
