@@ -27,6 +27,11 @@ export const PublicSignaturePage: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const lastPt = useRef<{ x: number; y: number } | null>(null);
+  // CSS dimensions last used to size the bitmap. A resize is only acted on
+  // when these actually change — otherwise iOS/Safari wiped the canvas every
+  // time the address bar hid itself and the user's signature disappeared
+  // after the first stroke.
+  const sizedTo = useRef<{ w: number; h: number } | null>(null);
 
   // ── Load the request ──
   const load = useCallback(async () => {
@@ -50,12 +55,19 @@ export const PublicSignaturePage: React.FC = () => {
   }, [load]);
 
   // ── Canvas setup (handles HiDPI + responsive width) ──
+  // Guarded so that an in-flight stroke is never wiped by a cosmetic resize
+  // (mobile browsers fire resize when the address bar auto-hides).
   const setupCanvas = useCallback(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
+    if (drawing.current) return; // never reset the bitmap mid-stroke
     const ratio = window.devicePixelRatio || 1;
     const cssWidth = canvas.clientWidth || 600;
     const cssHeight = 200;
+    const prior = sizedTo.current;
+    if (prior && prior.w === cssWidth && prior.h === cssHeight) return;
+    // Preserve whatever is on screen when the CSS size really did change.
+    const snapshot = prior ? canvas.toDataURL('image/png') : null;
     canvas.width = cssWidth * ratio;
     canvas.height = cssHeight * ratio;
     const ctx = canvas.getContext('2d');
@@ -65,6 +77,12 @@ export const PublicSignaturePage: React.FC = () => {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = '#0f172a';
+    sizedTo.current = { w: cssWidth, h: cssHeight };
+    if (snapshot) {
+      const img = new Image();
+      img.onload = () => ctx.drawImage(img, 0, 0, cssWidth, cssHeight);
+      img.src = snapshot;
+    }
   }, []);
 
   useEffect(() => {
@@ -95,19 +113,33 @@ export const PublicSignaturePage: React.FC = () => {
   const moveDraw = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!drawing.current) return;
     e.preventDefault();
-    const ctx = canvasRef.current?.getContext('2d');
-    const pt = pointFromEvent(e);
-    if (ctx && lastPt.current) {
-      ctx.beginPath();
-      ctx.moveTo(lastPt.current.x, lastPt.current.y);
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!ctx || !canvas || !lastPt.current) return;
+    const rect = canvas.getBoundingClientRect();
+    // On touch devices a single pointermove often carries several intermediate
+    // samples. Replay them in order so fast strokes render smoothly instead of
+    // as polygonal jumps.
+    const native = e.nativeEvent as PointerEvent;
+    const events: Array<{ clientX: number; clientY: number }> = (typeof native.getCoalescedEvents === 'function'
+      ? native.getCoalescedEvents()
+      : []);
+    const samples = events.length > 0 ? events : [{ clientX: e.clientX, clientY: e.clientY }];
+    ctx.beginPath();
+    ctx.moveTo(lastPt.current.x, lastPt.current.y);
+    for (const s of samples) {
+      const pt = { x: s.clientX - rect.left, y: s.clientY - rect.top };
       ctx.lineTo(pt.x, pt.y);
-      ctx.stroke();
-      setHasDrawn(true);
+      lastPt.current = pt;
     }
-    lastPt.current = pt;
+    ctx.stroke();
+    setHasDrawn(true);
   };
 
-  const endDraw = () => {
+  const endDraw = (e?: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e && canvasRef.current?.hasPointerCapture(e.pointerId)) {
+      try { canvasRef.current.releasePointerCapture(e.pointerId); } catch { /* noop */ }
+    }
     drawing.current = false;
     lastPt.current = null;
   };
@@ -115,10 +147,14 @@ export const PublicSignaturePage: React.FC = () => {
   const clearCanvas = () => {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext('2d');
-    if (canvas && ctx) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      setHasDrawn(false);
-    }
+    if (!canvas || !ctx) return;
+    // Save/restore so the HiDPI scale survives a clear — otherwise the next
+    // stroke draws at 0.5x on retina screens.
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.restore();
+    setHasDrawn(false);
   };
 
   const submit = async () => {
@@ -250,12 +286,13 @@ export const PublicSignaturePage: React.FC = () => {
         <div className="mt-1 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50">
           <canvas
             ref={canvasRef}
-            className="h-[200px] w-full touch-none rounded-xl"
-            style={{ touchAction: 'none' }}
+            className="h-[200px] w-full touch-none select-none rounded-xl"
+            style={{ touchAction: 'none', userSelect: 'none', WebkitUserSelect: 'none' }}
             onPointerDown={startDraw}
             onPointerMove={moveDraw}
             onPointerUp={endDraw}
-            onPointerLeave={endDraw}
+            onPointerCancel={endDraw}
+            onContextMenu={(e) => e.preventDefault()}
           />
         </div>
         <p className="mt-1 text-[11px] text-slate-400">Signez avec le doigt (mobile) ou la souris.</p>
