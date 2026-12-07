@@ -4,16 +4,63 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Cache JSON minimal pour le mode hors ligne : on écrit une copie de la
-/// dernière réponse réussie du backend sous une clé stable, et on sait
-/// la relire quand le réseau est tombé. Volontairement limité à
-/// `shared_preferences` — pas de Hive, pas de SQLite — parce que les
-/// agents n'ont besoin que de leurs contrats/réservations du jour pour
-/// finir une remise à l'aéroport.
+import '../api/api_client.dart';
+
+/// Cache JSON + file d'écritures différées pour le mode hors ligne.
+///
+/// Deux responsabilités :
+///   * lecture : écrire une copie de la dernière réponse réussie du backend
+///     et la relire quand le réseau est tombé (contrats et réservations du
+///     jour, listes clients / véhicules) ;
+///   * écriture : si une mutation POST/PATCH/DELETE échoue parce que le
+///     réseau n'est pas joignable, l'enfiler dans une queue ordonnée que
+///     l'application rejoue à la prochaine occasion (prochain appel réussi
+///     ou appel explicite à [flushPending]).
+///
+/// Volontairement limité à `shared_preferences` — la taille combinée des
+/// données du jour d'une agence tient très largement dedans et évite
+/// d'ajouter Hive / SQLite au `pubspec.yaml`.
 class CachedEntry {
   const CachedEntry({required this.at, required this.payload});
   final DateTime at;
   final dynamic payload;
+}
+
+class PendingOp {
+  const PendingOp({
+    required this.id,
+    required this.method,
+    required this.path,
+    required this.enqueuedAt,
+    this.body,
+    this.label,
+  });
+
+  final String id;
+  final String method; // GET-less: POST / PATCH / PUT / DELETE
+  final String path;   // chemin relatif après /api (ex: /reservations/<id>/validate)
+  final DateTime enqueuedAt;
+  final dynamic body;
+  final String? label;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'method': method,
+        'path': path,
+        'enqueuedAt': enqueuedAt.toIso8601String(),
+        if (body != null) 'body': body,
+        if (label != null) 'label': label,
+      };
+
+  factory PendingOp.fromJson(Map<String, dynamic> j) => PendingOp(
+        id: j['id']?.toString() ?? '',
+        method: j['method']?.toString() ?? 'POST',
+        path: j['path']?.toString() ?? '',
+        enqueuedAt:
+            DateTime.tryParse(j['enqueuedAt']?.toString() ?? '') ?? DateTime.now(),
+        body: j['body'],
+        label: j['label']?.toString(),
+      );
 }
 
 class OfflineCache {
@@ -21,6 +68,9 @@ class OfflineCache {
   final SharedPreferences _prefs;
 
   static const _prefix = 'df.offline.';
+  static const _queueKey = 'df.offline.__queue';
+
+  // ── Cache de lecture ────────────────────────────────────────────────────
 
   Future<void> writeJson(String key, dynamic payload) async {
     final blob = jsonEncode({
@@ -46,6 +96,39 @@ class OfflineCache {
 
   Future<void> remove(String key) => _prefs.remove('$_prefix$key');
 
+  // ── Queue d'écritures différées ─────────────────────────────────────────
+
+  List<PendingOp> pending() {
+    final raw = _prefs.getString(_queueKey);
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const [];
+      return list
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .map(PendingOp.fromJson)
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> enqueue(PendingOp op) async {
+    final list = [...pending(), op];
+    await _prefs.setString(_queueKey, jsonEncode(list.map((o) => o.toJson()).toList()));
+  }
+
+  Future<void> replaceQueue(List<PendingOp> list) async {
+    if (list.isEmpty) {
+      await _prefs.remove(_queueKey);
+      return;
+    }
+    await _prefs.setString(_queueKey, jsonEncode(list.map((o) => o.toJson()).toList()));
+  }
+
+  // ── Détection d'erreur réseau ──────────────────────────────────────────
+
   /// Vrai quand une DioException ressemble à "pas de réseau". On garde
   /// large pour couvrir 4G coupée, serveur injoignable, DNS raté et
   /// timeout — tout ce qui ne vient pas d'un 4xx/5xx applicatif.
@@ -68,15 +151,13 @@ final sharedPreferencesProvider = FutureProvider<SharedPreferences>((ref) {
   return SharedPreferences.getInstance();
 });
 
-/// Null tant que les prefs ne sont pas chargées — les repos savent faire
-/// un passage direct au réseau en attendant.
 final offlineCacheProvider = Provider<OfflineCache?>((ref) {
   final prefs = ref.watch(sharedPreferencesProvider);
   return prefs.whenOrNull(data: (p) => OfflineCache(p));
 });
 
-/// Dernier événement hors-ligne observé — les écrans écoutent ça pour
-/// afficher une bannière "Données du <date>".
+// ── Statut hors ligne ────────────────────────────────────────────────────
+
 class OfflineStatus {
   const OfflineStatus({this.lastOfflineAt, this.lastSourceLabel});
   final DateTime? lastOfflineAt;
@@ -100,3 +181,87 @@ class OfflineStatusController extends StateNotifier<OfflineStatus> {
 final offlineStatusProvider =
     StateNotifierProvider<OfflineStatusController, OfflineStatus>(
         (ref) => OfflineStatusController());
+
+// ── Queue : controller + flush ───────────────────────────────────────────
+
+class PendingQueueController extends StateNotifier<List<PendingOp>> {
+  PendingQueueController(this._cache) : super(_cache?.pending() ?? const []);
+
+  final OfflineCache? _cache;
+
+  void refresh() {
+    state = _cache?.pending() ?? const [];
+  }
+
+  Future<void> enqueue(PendingOp op) async {
+    if (_cache == null) return;
+    await _cache!.enqueue(op);
+    refresh();
+  }
+
+  Future<void> clearAll() async {
+    if (_cache == null) return;
+    await _cache!.replaceQueue(const []);
+    refresh();
+  }
+
+  /// Rejouer la file dans l'ordre. S'arrête au premier échec hors-ligne
+  /// (réseau toujours KO) et renvoie le nombre d'actions appliquées. Les
+  /// actions qui échouent avec une erreur serveur (4xx / 5xx) sont
+  /// considérées perdues : on les retire de la file et on laisse
+  /// remonter dans [errors] pour que l'écran les montre à l'agent.
+  Future<({int flushed, List<String> errors})> flush(Dio dio) async {
+    final cache = _cache;
+    if (cache == null) return (flushed: 0, errors: const []);
+    final queue = [...cache.pending()];
+    if (queue.isEmpty) return (flushed: 0, errors: const []);
+    final errors = <String>[];
+    int done = 0;
+    while (queue.isNotEmpty) {
+      final op = queue.first;
+      try {
+        switch (op.method.toUpperCase()) {
+          case 'POST':
+            await dio.post(op.path, data: op.body);
+            break;
+          case 'PATCH':
+            await dio.patch(op.path, data: op.body);
+            break;
+          case 'PUT':
+            await dio.put(op.path, data: op.body);
+            break;
+          case 'DELETE':
+            await dio.delete(op.path, data: op.body);
+            break;
+          default:
+            // Méthode inconnue : on retire pour ne pas bloquer la file.
+            errors.add('${op.method} ${op.path} — méthode non supportée.');
+        }
+        queue.removeAt(0);
+        done++;
+      } catch (e) {
+        if (OfflineCache.isOfflineError(e)) {
+          // Toujours hors ligne : on garde la file telle quelle et on sort.
+          break;
+        }
+        // 4xx/5xx : on documente et on retire pour ne pas boucler.
+        errors.add(_formatError(op, e));
+        queue.removeAt(0);
+      }
+    }
+    await cache.replaceQueue(queue);
+    refresh();
+    return (flushed: done, errors: errors);
+  }
+
+  String _formatError(PendingOp op, Object e) {
+    final msg = e is DioException ? (e.response?.data?.toString() ?? e.message ?? '$e') : '$e';
+    return '${op.label ?? "${op.method} ${op.path}"} — $msg';
+  }
+}
+
+final pendingQueueProvider =
+    StateNotifierProvider<PendingQueueController, List<PendingOp>>((ref) {
+  final cache = ref.watch(offlineCacheProvider);
+  return PendingQueueController(cache);
+});

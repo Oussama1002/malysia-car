@@ -2,13 +2,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/offline_cache.dart';
 import 'customer_detail_dto.dart';
 import 'customer_dossier_dto.dart';
 import 'customer_dto.dart';
 
 class CustomersRepo {
-  CustomersRepo(this._api);
+  CustomersRepo(this._api, {this.cache, this.onOffline, this.onOnline});
   final ApiClient _api;
+  final OfflineCache? cache;
+  final void Function(DateTime cachedAt, String label)? onOffline;
+  final void Function()? onOnline;
 
   Future<List<CustomerDto>> list({
     int perPage = 100,
@@ -30,12 +34,28 @@ class CustomersRepo {
       query['is_blacklisted'] = isBlacklisted ? 'true' : 'false';
     }
     if (branchId != null && branchId.isNotEmpty) query['branch_id'] = branchId;
-    final data = await _api.getData('/customers', query: query);
-    if (data is! List) return const [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(CustomerDto.fromJson)
-        .toList();
+    final cacheKey = 'customers.list.${type ?? ''}.${kycStatus ?? ''}.${riskLevel ?? ''}.${isBlacklisted ?? ''}.${branchId ?? ''}.$perPage';
+    try {
+      final data = await _api.getData('/customers', query: query);
+      final list = data is List ? data : const [];
+      cache?.writeJson(cacheKey, list);
+      onOnline?.call();
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(CustomerDto.fromJson)
+          .toList();
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Clients');
+      final list = hit.payload is List ? hit.payload as List : const [];
+      return list
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .map(CustomerDto.fromJson)
+          .toList();
+    }
   }
 
   /// Dossier complet d'un client : adresses, contacts, KYC, blacklist, notes,
@@ -193,8 +213,23 @@ class CustomersRepo {
   }
 }
 
-final customersRepoProvider =
-    Provider<CustomersRepo>((ref) => CustomersRepo(ref.watch(apiClientProvider)));
+final customersRepoProvider = Provider<CustomersRepo>((ref) {
+  final cache = ref.watch(offlineCacheProvider);
+  final api = ref.watch(apiClientProvider);
+  return CustomersRepo(
+    api,
+    cache: cache,
+    onOffline: (at, label) =>
+        ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
+  );
+});
 
 final customersListProvider = FutureProvider<List<CustomerDto>>((ref) {
   final f = ref.watch(customerListFiltersProvider);

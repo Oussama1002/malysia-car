@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
@@ -12,10 +13,55 @@ import 'reservation_detail_dto.dart';
 import 'reservation_dto.dart';
 
 class ReservationsRepo {
-  ReservationsRepo(this._api, {this.cache, this.onOffline});
+  ReservationsRepo(
+    this._api, {
+    this.cache,
+    this.onOffline,
+    this.onOnline,
+    this.enqueueOp,
+  });
   final ApiClient _api;
   final OfflineCache? cache;
   final void Function(DateTime cachedAt, String label)? onOffline;
+  final void Function()? onOnline;
+  final Future<void> Function(PendingOp op)? enqueueOp;
+
+  /// Rejoue le POST/DELETE sinon enfile si hors ligne. Renvoie vrai
+  /// quand l'action a été acceptée (soit exécutée côté serveur, soit mise
+  /// en file pour synchronisation). Les erreurs applicatives remontent
+  /// comme avant.
+  Future<bool> _queueable({
+    required String method,
+    required String path,
+    required String label,
+    Map<String, dynamic>? body,
+  }) async {
+    try {
+      switch (method) {
+        case 'POST':
+          await _api.raw.post(path, data: body);
+          break;
+        case 'DELETE':
+          await _api.raw.delete(path, data: body);
+          break;
+        default:
+          await _api.raw.request(path, data: body, options: Options(method: method));
+      }
+      onOnline?.call();
+      return true;
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
+      await enqueueOp!.call(PendingOp(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        method: method,
+        path: path,
+        enqueuedAt: DateTime.now(),
+        body: body,
+        label: label,
+      ));
+      return true;
+    }
+  }
 
   Future<Map<String, dynamic>> checkAvailability({
     required String vehicleId,
@@ -49,6 +95,7 @@ class ReservationsRepo {
     try {
       data = await _api.getData('/reservations/$id');
       cache?.writeJson(cacheKey, data);
+      onOnline?.call();
     } catch (e) {
       if (!OfflineCache.isOfflineError(e)) rethrow;
       final hit = cache?.readJson(cacheKey);
@@ -68,6 +115,7 @@ class ReservationsRepo {
       final data = await _api.getData('/reservations', query: {'per_page': perPage});
       final list = data is List ? data : const [];
       cache?.writeJson(cacheKey, list);
+      onOnline?.call();
       return list
           .whereType<Map<String, dynamic>>()
           .map(ReservationDto.fromJson)
@@ -91,36 +139,72 @@ class ReservationsRepo {
   // ---------------------------------------------------------------------------
 
   Future<void> validateReservation(String id, {String? vehicleId}) async {
-    await _api.raw.post('/reservations/$id/validate',
-        data: vehicleId != null ? {'vehicle_id': vehicleId} : null);
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/validate',
+      body: vehicleId != null ? {'vehicle_id': vehicleId} : null,
+      label: 'Validation réservation $id',
+    );
   }
 
   Future<void> confirmReservation(String id) async {
-    await _api.raw.post('/reservations/$id/confirm');
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/confirm',
+      label: 'Confirmation réservation $id',
+    );
   }
 
   Future<void> cancelReservation(String id) async {
-    await _api.raw.post('/reservations/$id/cancel');
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/cancel',
+      label: 'Annulation réservation $id',
+    );
   }
 
   Future<void> deleteReservation(String id) async {
-    await _api.raw.delete('/reservations/$id');
+    await _queueable(
+      method: 'DELETE',
+      path: '/reservations/$id',
+      label: 'Suppression réservation $id',
+    );
   }
 
   Future<void> handoverPickup(String id, Map<String, dynamic> body) async {
-    await _api.raw.post('/reservations/$id/handover-pickup', data: body);
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/handover-pickup',
+      body: body,
+      label: 'Remise véhicule $id',
+    );
   }
 
   Future<void> handoverReturn(String id, Map<String, dynamic> body) async {
-    await _api.raw.post('/reservations/$id/handover-return', data: body);
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/handover-return',
+      body: body,
+      label: 'Restitution véhicule $id',
+    );
   }
 
   Future<void> requestExtension(String id, Map<String, dynamic> body) async {
-    await _api.raw.post('/reservations/$id/request-extension', data: body);
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/request-extension',
+      body: body,
+      label: 'Demande prolongation $id',
+    );
   }
 
   Future<void> damageReport(String id, Map<String, dynamic> body) async {
-    await _api.raw.post('/reservations/$id/damage-report', data: body);
+    await _queueable(
+      method: 'POST',
+      path: '/reservations/$id/damage-report',
+      body: body,
+      label: 'Déclaration dommages $id',
+    );
   }
 
   Future<Map<String, dynamic>> closeBilling(
@@ -204,11 +288,23 @@ class ReservationsRepo {
 
 final reservationsRepoProvider = Provider<ReservationsRepo>((ref) {
   final cache = ref.watch(offlineCacheProvider);
+  final api = ref.watch(apiClientProvider);
   return ReservationsRepo(
-    ref.watch(apiClientProvider),
+    api,
     cache: cache,
     onOffline: (at, label) =>
         ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      // Opportunistic flush: a successful GET is proof the network is
+      // back, so try to drain queued writes right away. Fire-and-forget;
+      // the queue's state notifier will refresh when it finishes.
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
+    enqueueOp: (op) => ref.read(pendingQueueProvider.notifier).enqueue(op),
   );
 });
 

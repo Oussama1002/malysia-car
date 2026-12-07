@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/offline_cache.dart';
 import 'vehicle_detail_dto.dart';
 import 'vehicle_dto.dart';
 
@@ -39,16 +40,35 @@ class VehicleModelDto {
 }
 
 class VehiclesRepo {
-  VehiclesRepo(this._api);
+  VehiclesRepo(this._api, {this.cache, this.onOffline, this.onOnline});
   final ApiClient _api;
+  final OfflineCache? cache;
+  final void Function(DateTime cachedAt, String label)? onOffline;
+  final void Function()? onOnline;
 
   Future<List<VehicleDto>> list({int perPage = 200}) async {
-    final data = await _api.getData('/vehicles', query: {'per_page': perPage});
-    if (data is! List) return const [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(VehicleDto.fromJson)
-        .toList();
+    final cacheKey = 'vehicles.list.$perPage';
+    try {
+      final data = await _api.getData('/vehicles', query: {'per_page': perPage});
+      final list = data is List ? data : const [];
+      cache?.writeJson(cacheKey, list);
+      onOnline?.call();
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(VehicleDto.fromJson)
+          .toList();
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Véhicules');
+      final list = hit.payload is List ? hit.payload as List : const [];
+      return list
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .map(VehicleDto.fromJson)
+          .toList();
+    }
   }
 
   Future<List<VehicleBrandDto>> listBrands() async {
@@ -272,8 +292,23 @@ class VehiclesRepo {
   }
 }
 
-final vehiclesRepoProvider =
-    Provider<VehiclesRepo>((ref) => VehiclesRepo(ref.watch(apiClientProvider)));
+final vehiclesRepoProvider = Provider<VehiclesRepo>((ref) {
+  final cache = ref.watch(offlineCacheProvider);
+  final api = ref.watch(apiClientProvider);
+  return VehiclesRepo(
+    api,
+    cache: cache,
+    onOffline: (at, label) =>
+        ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
+  );
+});
 
 final vehiclesListProvider = FutureProvider<List<VehicleDto>>(
     (ref) => ref.watch(vehiclesRepoProvider).list());

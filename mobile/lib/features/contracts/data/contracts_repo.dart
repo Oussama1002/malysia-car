@@ -10,10 +10,11 @@ import 'contract_detail_dto.dart';
 import 'contract_dto.dart';
 
 class ContractsRepo {
-  ContractsRepo(this._api, {this.cache, this.onOffline});
+  ContractsRepo(this._api, {this.cache, this.onOffline, this.onOnline});
   final ApiClient _api;
   final OfflineCache? cache;
   final void Function(DateTime cachedAt, String label)? onOffline;
+  final void Function()? onOnline;
 
   Future<List<ContractDto>> list({
     int perPage = 100,
@@ -28,6 +29,7 @@ class ContractsRepo {
       final data = await _api.getData('/contracts', query: query);
       final list = data is List ? data : const [];
       cache?.writeJson(cacheKey, list);
+      onOnline?.call();
       return list
           .whereType<Map<String, dynamic>>()
           .map(ContractDto.fromJson)
@@ -56,6 +58,7 @@ class ContractsRepo {
     try {
       data = await _api.getData('/contracts/$id');
       cache?.writeJson(cacheKey, data);
+      onOnline?.call();
     } catch (e) {
       if (!OfflineCache.isOfflineError(e)) rethrow;
       final hit = cache?.readJson(cacheKey);
@@ -155,11 +158,19 @@ class ContractsRepo {
 
 final contractsRepoProvider = Provider<ContractsRepo>((ref) {
   final cache = ref.watch(offlineCacheProvider);
+  final api = ref.watch(apiClientProvider);
   return ContractsRepo(
-    ref.watch(apiClientProvider),
+    api,
     cache: cache,
     onOffline: (at, label) =>
         ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
   );
 });
 
