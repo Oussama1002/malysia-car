@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/offline/offline_banner.dart';
 import '../../../core/router/back_nav.dart';
 import 'archive_reservations_screen.dart';
 import 'availability_check_screen.dart';
@@ -100,7 +101,9 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
           ),
         ),
         child: SafeArea(
-          child: RefreshIndicator(
+          child: Column(children: [
+            const OfflineBanner(),
+            Expanded(child: RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(reservationsListProvider);
               ref.invalidate(enrichedReservationsProvider);
@@ -184,7 +187,8 @@ class _ReservationsScreenState extends ConsumerState<ReservationsScreen> {
                 );
               },
             ),
-          ),
+          )),
+          ]),
         ),
       ),
     );

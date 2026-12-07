@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/offline_cache.dart';
 import '../../customers/data/customer_dto.dart';
 import '../../customers/data/customers_repo.dart';
 import '../../vehicles/data/vehicle_dto.dart';
@@ -9,8 +10,10 @@ import 'contract_detail_dto.dart';
 import 'contract_dto.dart';
 
 class ContractsRepo {
-  ContractsRepo(this._api);
+  ContractsRepo(this._api, {this.cache, this.onOffline});
   final ApiClient _api;
+  final OfflineCache? cache;
+  final void Function(DateTime cachedAt, String label)? onOffline;
 
   Future<List<ContractDto>> list({
     int perPage = 100,
@@ -20,12 +23,27 @@ class ContractsRepo {
     final query = <String, dynamic>{'per_page': perPage};
     if (type != null && type.isNotEmpty) query['type'] = type;
     if (status != null && status.isNotEmpty) query['status'] = status;
-    final data = await _api.getData('/contracts', query: query);
-    if (data is! List) return const [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(ContractDto.fromJson)
-        .toList();
+    final cacheKey = 'contracts.list.${type ?? ''}.${status ?? ''}.$perPage';
+    try {
+      final data = await _api.getData('/contracts', query: query);
+      final list = data is List ? data : const [];
+      cache?.writeJson(cacheKey, list);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(ContractDto.fromJson)
+          .toList();
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Contrats');
+      final list = hit.payload is List ? hit.payload as List : const [];
+      return list
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .map(ContractDto.fromJson)
+          .toList();
+    }
   }
 
   Future<ContractDetailDto> fetchDetail(String id) async {
@@ -33,7 +51,18 @@ class ContractsRepo {
     // — on prend la fiche sous `contract` ET on garde l'`history` métier
     // (changements de statut, actions clés) pour l'onglet Historique, comme
     // sur le web qui lit cette même liste depuis la même enveloppe.
-    final data = await _api.getData('/contracts/$id');
+    final cacheKey = 'contracts.detail.$id';
+    dynamic data;
+    try {
+      data = await _api.getData('/contracts/$id');
+      cache?.writeJson(cacheKey, data);
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Contrat');
+      data = hit.payload;
+    }
     final envelope = data is Map
         ? data.map((k, v) => MapEntry(k.toString(), v))
         : <String, dynamic>{};
@@ -124,8 +153,15 @@ class ContractsRepo {
   }
 }
 
-final contractsRepoProvider = Provider<ContractsRepo>(
-    (ref) => ContractsRepo(ref.watch(apiClientProvider)));
+final contractsRepoProvider = Provider<ContractsRepo>((ref) {
+  final cache = ref.watch(offlineCacheProvider);
+  return ContractsRepo(
+    ref.watch(apiClientProvider),
+    cache: cache,
+    onOffline: (at, label) =>
+        ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+  );
+});
 
 /// Filtres partagés par la liste et le dropdown d'actualisation.
 class ContractListFilters {

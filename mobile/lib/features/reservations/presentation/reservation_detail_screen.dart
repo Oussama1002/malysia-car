@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/offline/offline_banner.dart';
 import '../data/reservation_detail_dto.dart';
 import '../data/reservation_dto.dart';
 import '../data/reservations_repo.dart';
@@ -96,6 +97,7 @@ class _ReservationDetailScreenState
             return ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
+                const OfflineBanner(),
                 _Breadcrumb(onBack: () => Navigator.of(context).maybePop()),
                 _HeaderCard(d: d),
                 if (r.isDraft) _DraftBanner(busy: _busy, onValidate: _validate),

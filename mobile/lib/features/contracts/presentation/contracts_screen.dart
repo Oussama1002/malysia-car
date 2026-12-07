@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/offline/offline_banner.dart';
 import '../../../core/widgets/module_scaffold.dart';
 import '../../../core/router/back_nav.dart';
 import '../../reservations/presentation/new_contract_from_reservation_screen.dart';
@@ -68,7 +69,9 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
       ),
       body: ModuleBackground(
         child: SafeArea(
-          child: RefreshIndicator(
+          child: Column(children: [
+            const OfflineBanner(),
+            Expanded(child: RefreshIndicator(
             onRefresh: () async => ref.invalidate(contractsListProvider),
             child: async.when(
               loading: () => const Center(child: CircularProgressIndicator()),
@@ -133,7 +136,8 @@ class _ContractsScreenState extends ConsumerState<ContractsScreen> {
                 );
               },
             ),
-          ),
+          )),
+          ]),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/offline/offline_banner.dart';
 import '../../../core/widgets/module_scaffold.dart';
 import '../../documents/data/document_dto.dart';
 import '../../documents/data/entity_documents_repo.dart';
@@ -80,6 +81,7 @@ class _ContractDetailScreenState extends ConsumerState<ContractDetailScreen>
           data: (detail) {
             return Column(
               children: [
+                const OfflineBanner(),
                 _HeaderCard(detail: detail),
                 TabBar(
                   controller: _tabs,

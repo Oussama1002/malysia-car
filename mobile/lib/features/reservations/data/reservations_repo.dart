@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/offline_cache.dart';
 import '../../contracts/data/contract_dto.dart';
 import '../../contracts/data/contracts_repo.dart';
 import '../../customers/data/customer_dto.dart';
@@ -11,8 +12,10 @@ import 'reservation_detail_dto.dart';
 import 'reservation_dto.dart';
 
 class ReservationsRepo {
-  ReservationsRepo(this._api);
+  ReservationsRepo(this._api, {this.cache, this.onOffline});
   final ApiClient _api;
+  final OfflineCache? cache;
+  final void Function(DateTime cachedAt, String label)? onOffline;
 
   Future<Map<String, dynamic>> checkAvailability({
     required String vehicleId,
@@ -41,7 +44,18 @@ class ReservationsRepo {
   }
 
   Future<ReservationDetailDto> fetchDetail(String id) async {
-    final data = await _api.getData('/reservations/$id');
+    final cacheKey = 'reservations.detail.$id';
+    dynamic data;
+    try {
+      data = await _api.getData('/reservations/$id');
+      cache?.writeJson(cacheKey, data);
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Réservation');
+      data = hit.payload;
+    }
     final map = data is Map<String, dynamic>
         ? data
         : (data as Map).map((k, v) => MapEntry(k.toString(), v));
@@ -49,12 +63,27 @@ class ReservationsRepo {
   }
 
   Future<List<ReservationDto>> list({int perPage = 50}) async {
-    final data = await _api.getData('/reservations', query: {'per_page': perPage});
-    if (data is! List) return const [];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(ReservationDto.fromJson)
-        .toList();
+    final cacheKey = 'reservations.list.$perPage';
+    try {
+      final data = await _api.getData('/reservations', query: {'per_page': perPage});
+      final list = data is List ? data : const [];
+      cache?.writeJson(cacheKey, list);
+      return list
+          .whereType<Map<String, dynamic>>()
+          .map(ReservationDto.fromJson)
+          .toList();
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e)) rethrow;
+      final hit = cache?.readJson(cacheKey);
+      if (hit == null) rethrow;
+      onOffline?.call(hit.at, 'Réservations');
+      final list = hit.payload is List ? hit.payload as List : const [];
+      return list
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .map(ReservationDto.fromJson)
+          .toList();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -174,7 +203,13 @@ class ReservationsRepo {
 }
 
 final reservationsRepoProvider = Provider<ReservationsRepo>((ref) {
-  return ReservationsRepo(ref.watch(apiClientProvider));
+  final cache = ref.watch(offlineCacheProvider);
+  return ReservationsRepo(
+    ref.watch(apiClientProvider),
+    cache: cache,
+    onOffline: (at, label) =>
+        ref.read(offlineStatusProvider.notifier).markOffline(at, label),
+  );
 });
 
 final reservationsListProvider = FutureProvider<List<ReservationDto>>((ref) {
