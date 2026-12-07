@@ -40,6 +40,8 @@ class Invoice extends Model
         'cancelled_at',
         'notes',
         'created_by',
+        'invoice_kind',
+        'accident_id',
     ];
 
     protected $casts = [

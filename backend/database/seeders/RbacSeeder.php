@@ -86,6 +86,9 @@ class RbacSeeder extends Seeder
             ['accidents.view', 'fleet', 'Voir les sinistres'],
             ['accidents.manage', 'fleet', 'Gérer les sinistres'],
             ['accidents.transition', 'fleet', 'Transitionner un sinistre'],
+            ['accidents.finance', 'fleet', 'Enregistrer franchise / indemnité / recouvrement sinistre'],
+            ['insurance_policies.view', 'fleet', "Voir les polices d'assurance véhicule"],
+            ['insurance_policies.manage', 'fleet', "Gérer les polices d'assurance véhicule"],
 
             // === Granular — GPS ===
             ['gps.devices.view', 'gps', 'Voir les boîtiers GPS'],
@@ -284,8 +287,8 @@ class RbacSeeder extends Seeder
         $finance_read = ['invoices.view', 'payments.view', 'customer_balance.view', 'treasury.view', 'accounting.accounts.view', 'accounting.journals.view', 'accounting.entries.view', 'accounting.reports.view', 'taxes.view', 'fiscal_years.view', 'fixed_assets.view'];
         $finance_write = ['invoices.create', 'invoices.update', 'invoices.delete', 'invoices.issue', 'invoices.cancel', 'invoices.generate_from_contract', 'payments.create', 'payments.allocate', 'payments.unallocate', 'payments.cheque_status', 'treasury.manage', 'treasury.import', 'treasury.match', 'accounting.accounts.manage', 'accounting.journals.manage', 'accounting.entries.manage', 'accounting.entries.post', 'accounting.entries.cancel', 'accounting.bridge.run', 'taxes.manage', 'fiscal_years.manage', 'fiscal_years.close', 'fixed_assets.manage', 'fixed_assets.dispose', 'fixed_assets.depreciate'];
 
-        $fleet_read = ['vehicles.view', 'vehicles.view_history', 'vehicles.view_profitability', 'maintenance.view', 'repairs.view', 'accidents.view', 'reservations.view'];
-        $fleet_write = ['vehicles.create', 'vehicles.update', 'vehicles.delete', 'vehicles.upload_photo', 'vehicles.upload_document', 'documents.upload', 'documents.delete', 'maintenance.manage', 'maintenance.event_create', 'odometer.create', 'repairs.manage', 'accidents.manage', 'accidents.transition', 'reservations.create', 'reservations.create_mission'];
+        $fleet_read = ['vehicles.view', 'vehicles.view_history', 'vehicles.view_profitability', 'maintenance.view', 'repairs.view', 'accidents.view', 'insurance_policies.view', 'reservations.view'];
+        $fleet_write = ['vehicles.create', 'vehicles.update', 'vehicles.delete', 'vehicles.upload_photo', 'vehicles.upload_document', 'documents.upload', 'documents.delete', 'maintenance.manage', 'maintenance.event_create', 'odometer.create', 'repairs.manage', 'accidents.manage', 'accidents.transition', 'insurance_policies.manage', 'reservations.create', 'reservations.create_mission'];
 
         $gps_read = ['gps.devices.view', 'gps.positions.view', 'gps.alerts.view', 'trips.view', 'geofences.view'];
         $gps_write = ['gps.devices.manage', 'gps.devices.assign', 'gps.positions.ingest', 'geofences.create', 'geofences.assign'];
@@ -373,6 +376,7 @@ class RbacSeeder extends Seeder
                 ['credit.view', 'credit.create', 'credit.update', 'credit.score', 'credit.decide'],
                 $usedcars_read, $usedcars_write, ['usedcars.sell', 'usedcars.transfer'],
                 $finance_read, $finance_write,
+                ['accidents.finance'],
                 $arrears_read, $arrears_write,
                 ['reservations.view', 'reservations.create', 'missions.view', 'missions.customer_signature', 'mobile_ops.customer_tracking'],
                 ['reservations.confirm', 'reservations.cancel', 'rentals.availability', 'rentals.handover_pickup', 'rentals.handover_return', 'rentals.extension', 'rentals.damage_report', 'rentals.close_billing'],
@@ -441,6 +445,7 @@ class RbacSeeder extends Seeder
                 ['customers.view', 'customer_balance.view'],
                 ['documents.view', 'documents.upload', 'documents.generate'],
                 $finance_read, $finance_write,
+                ['accidents.view', 'accidents.finance', 'insurance_policies.view'],
                 ['arrears.view'],
                 ['signatures.view'],
                 ['dashboard.finance'],

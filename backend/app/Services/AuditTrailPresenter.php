@@ -32,6 +32,12 @@ class AuditTrailPresenter
         'check_out' => 'Check-out effectué',
         'extension_applied' => 'Prolongation appliquée',
         'extension_requested' => 'Prolongation demandée',
+        'accident_document_uploaded' => 'Document sinistre téléversé',
+        'accident_document_deleted' => 'Document sinistre supprimé',
+        'deductible_withholding' => 'Franchise retenue sur caution',
+        'insurer_reimbursement' => 'Indemnité assureur encaissée',
+        'recovery_invoice_generated' => 'Facture de recouvrement émise',
+        'third_party_recovery' => 'Recouvrement tiers',
     ];
 
     /** Champs dont le nom technique n'évoque rien. */
@@ -108,6 +114,10 @@ class AuditTrailPresenter
         'returned' => 'Retournée', 'inspection_pending' => 'Inspection en attente',
         'damage_pending' => 'Dommage en attente', 'billing_pending' => 'Facturation en attente',
         'closed' => 'Clôturée', 'cancelled' => 'Annulée', 'completed' => 'Terminée',
+        // Sinistres (spec §1)
+        'documented' => 'Documenté', 'quoted' => 'Devisé',
+        'under_repair' => 'En réparation', 'repaired' => 'Réparé',
+        'invoiced_insurer' => 'Facturé assureur',
         'available' => 'Disponible', 'rented' => 'Loué', 'maintenance' => 'Maintenance',
         'in_repair' => 'Réparation', 'unavailable' => 'Indisponible', 'sold' => 'Vendu',
         'paid' => 'Payé', 'unpaid' => 'Impayé', 'partial' => 'Partiel',

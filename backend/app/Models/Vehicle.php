@@ -275,6 +275,23 @@ class Vehicle extends Model
     }
 
     /**
+     * Police d'assurance en cours à une date donnée (par défaut aujourd'hui).
+     * Utilisé par AccidentService::declare() pour snapshotter la franchise
+     * contractuelle au jour du sinistre.
+     */
+    public function activeInsurancePolicy(?\DateTimeInterface $on = null): ?VehicleInsurancePolicy
+    {
+        $date = $on ?? now();
+
+        /** @var VehicleInsurancePolicy|null $policy */
+        $policy = $this->insurancePolicies()
+            ->activeOn($date)
+            ->first();
+
+        return $policy;
+    }
+
+    /**
      * @return HasMany<VehicleTechnicalInspection, $this>
      */
     public function technicalInspections(): HasMany

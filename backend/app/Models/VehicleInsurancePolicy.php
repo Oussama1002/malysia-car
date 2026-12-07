@@ -21,13 +21,28 @@ class VehicleInsurancePolicy extends Model
         'premium_amount',
         'status',
         'document_file_id',
+        'contractual_deductible_mad',
+        'coverages',
+        'broker_name',
     ];
 
     protected $casts = [
         'start_date' => 'date',
         'end_date' => 'date',
         'premium_amount' => 'decimal:2',
+        'contractual_deductible_mad' => 'decimal:2',
+        'coverages' => 'array',
     ];
+
+    /** Police active à une date donnée (snapshot pour un sinistre). */
+    public function scopeActiveOn($query, \DateTimeInterface $date)
+    {
+        return $query
+            ->whereDate('start_date', '<=', $date)
+            ->whereDate('end_date', '>=', $date)
+            ->where('status', '!=', 'cancelled')
+            ->orderByDesc('end_date');
+    }
 
     public function vehicle(): BelongsTo
     {

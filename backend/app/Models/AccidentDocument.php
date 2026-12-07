@@ -16,10 +16,16 @@ class AccidentDocument extends Model
         'size_bytes',
         'mime_type',
         'uploaded_by',
+        'captured_at',
+        'latitude',
+        'longitude',
     ];
 
     protected $casts = [
-        'size_bytes' => 'integer',
+        'size_bytes'  => 'integer',
+        'captured_at' => 'datetime',
+        'latitude'    => 'decimal:6',
+        'longitude'   => 'decimal:6',
     ];
 
     /** @var list<string> */

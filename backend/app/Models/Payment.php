@@ -43,6 +43,7 @@ class Payment extends Model
         'cheque_bounce_reason',
         'notes',
         'received_by_user_id',
+        'accident_id',
     ];
 
     protected $casts = [

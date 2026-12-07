@@ -24,3 +24,4 @@ Schedule::command('driveflow:check-pending-cheques')->dailyAt('08:30');
 Schedule::command('driveflow:auto-cancel-stale-reservations')->hourly();
 Schedule::command('notifications:scan-expiries')->dailyAt('07:00');
 Schedule::command('driveflow:accrue-overdue-penalties')->dailyAt('02:30');
+Schedule::command('driveflow:check-accident-deadlines')->hourly();
