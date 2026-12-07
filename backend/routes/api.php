@@ -389,7 +389,13 @@ Route::prefix('v1')->group(function () {
         Route::post('maintenance-events/{maintenance_event}/complete', [VehicleMaintenanceEventController::class, 'complete'])
             ->middleware('permission:maintenance.event_create');
 
-        // Accidents
+        // Accidents (sinistres)
+        Route::get('accidents', [VehicleAccidentController::class, 'listAll'])
+            ->middleware('permission:accidents.view');
+        Route::get('accidents/{accident}', [VehicleAccidentController::class, 'show'])
+            ->middleware('permission:accidents.view');
+        Route::get('accidents/{accident}/finance-summary', [VehicleAccidentController::class, 'financeSummary'])
+            ->middleware('permission:accidents.view');
         Route::get('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'index'])
             ->middleware('permission:accidents.view');
         Route::post('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'store'])
@@ -402,6 +408,10 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:accidents.transition');
         Route::post('accidents/{accident}/documents', [VehicleAccidentController::class, 'uploadDocument'])
             ->middleware('permission:accidents.manage');
+        Route::post('accidents/{accident}/photos', [VehicleAccidentController::class, 'uploadPhotos'])
+            ->middleware('permission:accidents.manage');
+        Route::delete('accidents/{accident}/documents/{doc}', [VehicleAccidentController::class, 'deleteDocument'])
+            ->middleware('permission:accidents.transition');
 
         // Vehicle full history & costs
         Route::get('vehicles/{vehicle}/history', [VehicleAccidentController::class, 'history'])
