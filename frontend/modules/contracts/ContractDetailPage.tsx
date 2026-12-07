@@ -7,6 +7,7 @@ import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 import { TabsSection } from '@/modules/shared/components/TabsSection';
 import { contractsApi } from '@/services/contractsApi';
 import { contractSignatureApi, type SignatureRequestStatus } from '@/services/contractSignatureApi';
+import { documentsApi } from '@/services/documentsApi';
 import { ApiError, apiClient, endpoints } from '@/services/apiClient';
 import { GeneratePdfButton } from '@/modules/shared/components/GeneratePdfButton';
 import { EntityAuditTimeline } from '@/modules/shared/components/EntityAuditTimeline';
@@ -788,18 +789,34 @@ const SignatureTab: React.FC<{ contractId: string }> = ({ contractId }) => {
               const s = STATUS_LABEL[r.status];
               return (
                 <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <div>
+                  <div className="min-w-0">
                     <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${s.cls}`}>{s.label}</span>
                     <span className="ml-2 font-semibold text-slate-700">{r.signer_name ?? '—'}</span>
+                    {r.otp_verified_at && (
+                      <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                        ✓ OTP
+                      </span>
+                    )}
                   </div>
-                  <div className="text-xs text-slate-500">
-                    {r.status === 'signed' && r.signature?.signed_at
-                      ? `Signé le ${formatDate(r.signature.signed_at)}${r.signature.ip_address ? ` · IP ${r.signature.ip_address}` : ''}`
-                      : r.status === 'sent_for_signature' && r.expires_at
-                      ? `Expire le ${formatDate(r.expires_at)}`
-                      : r.sent_at
-                      ? `Envoyé le ${formatDate(r.sent_at)}`
-                      : ''}
+                  <div className="flex items-center gap-3 text-xs text-slate-500">
+                    <span>
+                      {r.status === 'signed' && r.signature?.signed_at
+                        ? `Signé le ${formatDate(r.signature.signed_at)}${r.signature.ip_address ? ` · IP ${r.signature.ip_address}` : ''}`
+                        : r.status === 'sent_for_signature' && r.expires_at
+                        ? `Expire le ${formatDate(r.expires_at)}`
+                        : r.sent_at
+                        ? `Envoyé le ${formatDate(r.sent_at)}`
+                        : ''}
+                    </span>
+                    {r.status === 'signed' && r.signed_document_id && (
+                      <button
+                        type="button"
+                        onClick={() => documentsApi.downloadWithAuth(r.signed_document_id!, `contrat-signe-${r.id.slice(0, 8)}.pdf`)}
+                        className="font-bold text-indigo-600 hover:text-indigo-700"
+                      >
+                        PDF signé
+                      </button>
+                    )}
                   </div>
                 </li>
               );

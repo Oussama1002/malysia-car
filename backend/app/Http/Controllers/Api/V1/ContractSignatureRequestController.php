@@ -147,6 +147,8 @@ class ContractSignatureRequestController extends Controller
             'is_expired' => $r->isExpired(),
             // Only expose the live link while it can still be used.
             'signing_url' => $r->isSignable() ? $this->signingUrl($r->token) : null,
+            'signed_document_id' => $r->signed_document_id,
+            'otp_verified_at' => $r->otp_verified_at?->toIso8601String(),
             'signature' => $signature ? [
                 'id' => $signature->id,
                 'signer_name' => $signature->signer_name,

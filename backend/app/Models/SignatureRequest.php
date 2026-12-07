@@ -30,12 +30,18 @@ class SignatureRequest extends Model
         'signer_email',
         'signer_phone',
         'document_id',
+        'signed_document_id',
         'expires_at',
         'sent_at',
         'signed_at',
         'rejected_at',
         'rejected_reason',
         'created_by',
+        'otp_code',
+        'otp_expires_at',
+        'otp_last_sent_at',
+        'otp_verified_at',
+        'otp_attempts',
     ];
 
     protected $casts = [
@@ -43,7 +49,13 @@ class SignatureRequest extends Model
         'sent_at' => 'datetime',
         'signed_at' => 'datetime',
         'rejected_at' => 'datetime',
+        'otp_expires_at' => 'datetime',
+        'otp_last_sent_at' => 'datetime',
+        'otp_verified_at' => 'datetime',
+        'otp_attempts' => 'integer',
     ];
+
+    protected $hidden = ['otp_code'];
 
     protected static function booted(): void
     {

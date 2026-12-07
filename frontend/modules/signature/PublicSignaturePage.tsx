@@ -24,6 +24,13 @@ export const PublicSignaturePage: React.FC = () => {
   const [done, setDone] = useState<null | 'signed' | 'rejected'>(null);
   const [hasDrawn, setHasDrawn] = useState(false);
 
+  // OTP step: shown when the signer has a phone/email on file. Expires 10 min.
+  const [otp, setOtp] = useState('');
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpInfo, setOtpInfo] = useState<string | null>(null);
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawing = useRef(false);
   const lastPt = useRef<{ x: number; y: number } | null>(null);
@@ -53,6 +60,47 @@ export const PublicSignaturePage: React.FC = () => {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const sendOtp = useCallback(async () => {
+    setOtpSending(true);
+    setOtpError(null);
+    setOtpInfo(null);
+    try {
+      const res = await contractSignatureApi.publicSendOtp(token);
+      setOtpInfo(
+        res.data.signer_phone_hint
+          ? `Code envoyé au numéro ${res.data.signer_phone_hint}. Valide 10 minutes.`
+          : 'Code envoyé. Valide 10 minutes.',
+      );
+      // Dev/test only: the backend echoes the OTP so manual QA passes without a real SMS channel.
+      if (res.data._debug_otp) {
+        setOtpInfo((prev) => `${prev ?? ''} (DEBUG : ${res.data._debug_otp})`.trim());
+      }
+    } catch (e) {
+      setOtpError(e instanceof ApiError ? e.message : 'Erreur lors de l’envoi du code.');
+    } finally {
+      setOtpSending(false);
+    }
+  }, [token]);
+
+  const verifyOtp = useCallback(async () => {
+    if (!/^\d{6}$/.test(otp)) {
+      setOtpError('Entrez les 6 chiffres reçus.');
+      return;
+    }
+    setOtpVerifying(true);
+    setOtpError(null);
+    try {
+      await contractSignatureApi.publicVerifyOtp(token, otp);
+      // Refresh state so is_signable flips the UI into the pad.
+      await load();
+      setOtpInfo('Code vérifié. Vous pouvez signer.');
+    } catch (e) {
+      setOtpError(e instanceof ApiError ? e.message : 'Code incorrect.');
+    } finally {
+      setOtpVerifying(false);
+    }
+  }, [otp, token, load]);
 
   // ── Canvas setup (handles HiDPI + responsive width) ──
   // Guarded so that an in-flight stroke is never wiped by a cosmetic resize
@@ -206,6 +254,16 @@ export const PublicSignaturePage: React.FC = () => {
           <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-3xl">✓</div>
           <div className="text-xl font-black text-emerald-800">Contrat signé</div>
           <p className="mt-1 text-sm text-emerald-700">Merci. Votre signature a bien été enregistrée.</p>
+          {view?.has_signed_pdf && (
+            <a
+              href={contractSignatureApi.publicSignedPdfUrl(token)}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-black text-white shadow-sm hover:bg-emerald-700"
+            >
+              📄 Télécharger le contrat signé (PDF)
+            </a>
+          )}
         </div>
       </Shell>
     );
@@ -267,8 +325,71 @@ export const PublicSignaturePage: React.FC = () => {
         )}
       </div>
 
-      {/* Signature pad */}
-      <div className="mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      {/* OTP gate: when the signer has a phone/email on file, we require a
+          6-digit code sent to their phone before the pad becomes available. */}
+      {view?.otp_required && !view.otp_verified && (
+        <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50 p-5 shadow-sm">
+          <div className="text-[11px] font-black uppercase tracking-widest text-indigo-600">Vérification du signataire</div>
+          <h2 className="mt-1 text-lg font-black text-indigo-900">Code à usage unique</h2>
+          <p className="mt-1 text-sm text-indigo-800">
+            Pour garantir qu'il s'agit bien de vous, un code à 6 chiffres est envoyé
+            {view.signer_phone_hint ? ` au numéro ${view.signer_phone_hint}` : ''}. Il est valide 10 minutes.
+          </p>
+          {!view.otp_sent_at ? (
+            <button
+              type="button"
+              onClick={sendOtp}
+              disabled={otpSending}
+              className="mt-3 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-indigo-700 disabled:opacity-60"
+            >
+              {otpSending ? 'Envoi…' : 'Recevoir le code'}
+            </button>
+          ) : (
+            <>
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  pattern="\d{6}"
+                  autoComplete="one-time-code"
+                  placeholder="______"
+                  className="flex-1 rounded-xl border border-indigo-200 bg-white px-4 py-3 text-center text-xl font-black tracking-[0.5em] text-indigo-900 outline-none focus:ring-4 focus:ring-indigo-500/10"
+                />
+                <button
+                  type="button"
+                  onClick={verifyOtp}
+                  disabled={otpVerifying || otp.length !== 6}
+                  className="rounded-xl bg-indigo-600 px-5 py-3 text-sm font-black uppercase tracking-widest text-white transition hover:bg-indigo-700 disabled:opacity-60"
+                >
+                  {otpVerifying ? 'Vérification…' : 'Valider'}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={sendOtp}
+                disabled={otpSending}
+                className="mt-2 text-xs font-bold text-indigo-700 hover:text-indigo-900 disabled:opacity-60"
+              >
+                {otpSending ? 'Envoi…' : 'Renvoyer un code'}
+              </button>
+            </>
+          )}
+          {otpInfo && (
+            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+              {otpInfo}
+            </div>
+          )}
+          {otpError && (
+            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-800">
+              {otpError}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Signature pad — disabled visually until OTP is verified (or not required). */}
+      <div className={`mt-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${view?.otp_required && !view.otp_verified ? 'pointer-events-none opacity-50' : ''}`}>
         <label className="text-[11px] font-black uppercase tracking-widest text-slate-400">Nom complet</label>
         <input
           className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 font-semibold outline-none focus:ring-4 focus:ring-indigo-500/10"

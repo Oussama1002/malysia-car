@@ -26,6 +26,8 @@ export interface SignatureRequestDto {
   rejected_reason: string | null;
   is_expired: boolean;
   signing_url: string | null;
+  signed_document_id: string | null;
+  otp_verified_at: string | null;
   signature: {
     id: string;
     signer_name: string;
@@ -54,9 +56,14 @@ export interface PublicSignatureView {
   is_signable: boolean;
   is_expired: boolean;
   signer_name: string | null;
+  signer_phone_hint: string | null;
   expires_at: string | null;
   signed_at: string | null;
   has_pdf: boolean;
+  has_signed_pdf: boolean;
+  otp_required: boolean;
+  otp_verified: boolean;
+  otp_sent_at: string | null;
   contract: PublicContractSummary;
 }
 
@@ -81,8 +88,25 @@ export const contractSignatureApi = {
   /** Absolute URL to the contract PDF for inline viewing (no auth header needed). */
   publicPdfUrl: (token: string) => `${getApiBase()}/v1/public/signature/${token}/pdf`,
 
+  /** Absolute URL to the signed contract PDF, available once signed. */
+  publicSignedPdfUrl: (token: string) => `${getApiBase()}/v1/public/signature/${token}/signed-pdf`,
+
+  publicSendOtp: (token: string) =>
+    apiClient<{ message: string; data: { otp_sent_at: string; otp_expires_at: string; signer_phone_hint: string | null; _debug_otp?: string } }>(
+      `/v1/public/signature/${token}/send-otp`,
+      { method: 'POST' },
+      { auth: false },
+    ),
+
+  publicVerifyOtp: (token: string, otp: string) =>
+    apiClient<{ message: string; data: { otp_verified_at: string } }>(
+      `/v1/public/signature/${token}/verify-otp`,
+      { method: 'POST', body: JSON.stringify({ otp }) },
+      { auth: false },
+    ),
+
   publicSign: (token: string, body: { signer_name: string; signature_image: string }) =>
-    apiClient<{ message: string; data: { status: string; signed_at: string; signer_name: string } }>(
+    apiClient<{ message: string; data: { status: string; signed_at: string; signer_name: string; has_signed_pdf: boolean } }>(
       `/v1/public/signature/${token}/sign`,
       { method: 'POST', body: JSON.stringify({ ...body, accept: true }) },
       { auth: false },

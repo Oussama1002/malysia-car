@@ -105,6 +105,9 @@ Route::prefix('v1')->group(function () {
     Route::middleware('throttle:30,1')->group(function () {
         Route::get('public/signature/{token}', [PublicSignatureController::class, 'show']);
         Route::get('public/signature/{token}/pdf', [PublicSignatureController::class, 'pdf']);
+        Route::get('public/signature/{token}/signed-pdf', [PublicSignatureController::class, 'signedPdf']);
+        Route::post('public/signature/{token}/send-otp', [PublicSignatureController::class, 'sendOtp']);
+        Route::post('public/signature/{token}/verify-otp', [PublicSignatureController::class, 'verifyOtp']);
         Route::post('public/signature/{token}/sign', [PublicSignatureController::class, 'sign']);
         Route::post('public/signature/{token}/reject', [PublicSignatureController::class, 'reject']);
     });
