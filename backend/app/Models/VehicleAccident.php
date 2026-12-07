@@ -24,12 +24,40 @@ class VehicleAccident extends Model
         'final_cost',
         'status',
         'created_by',
+        // Tiers responsable
+        'third_party_name',
+        'third_party_cin',
+        'third_party_insurer',
+        'third_party_policy_number',
+        'third_party_license_plate',
+        // Jalons assureur
+        'declared_to_insurer_at',
+        'expert_appointed_at',
+        'expert_report_received_at',
+        'insurer_decision',
+        // Finance
+        'deductible_withheld_mad',
+        'reimbursement_received_mad',
+        // Géoloc
+        'location_lat',
+        'location_lng',
+        // Snapshot police
+        'insurance_policy_id',
+        'contractual_deductible_mad',
     ];
 
     protected $casts = [
-        'accident_date'          => 'date',
-        'estimated_damage_cost'  => 'decimal:2',
-        'final_cost'             => 'decimal:2',
+        'accident_date'              => 'date',
+        'estimated_damage_cost'      => 'decimal:2',
+        'final_cost'                 => 'decimal:2',
+        'declared_to_insurer_at'     => 'datetime',
+        'expert_appointed_at'        => 'datetime',
+        'expert_report_received_at'  => 'datetime',
+        'deductible_withheld_mad'    => 'decimal:2',
+        'reimbursement_received_mad' => 'decimal:2',
+        'contractual_deductible_mad' => 'decimal:2',
+        'location_lat'               => 'decimal:6',
+        'location_lng'               => 'decimal:6',
     ];
 
     public function vehicle(): BelongsTo
@@ -60,5 +88,15 @@ class VehicleAccident extends Model
     public function insuranceClaims(): HasMany
     {
         return $this->hasMany(InsuranceClaim::class, 'accident_id');
+    }
+
+    public function history(): HasMany
+    {
+        return $this->hasMany(AccidentHistory::class, 'accident_id')->orderBy('at');
+    }
+
+    public function insurancePolicy(): BelongsTo
+    {
+        return $this->belongsTo(VehicleInsurancePolicy::class, 'insurance_policy_id');
     }
 }
