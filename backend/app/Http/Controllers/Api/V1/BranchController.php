@@ -106,6 +106,13 @@ class BranchController extends Controller
         return ApiResponse::message('Branch deleted', 200);
     }
 
+    public function contractThemes(): JsonResponse
+    {
+        return ApiResponse::success(
+            app(\App\Services\ContractThemeResolver::class)->catalog()
+        );
+    }
+
     public function resolveMapUrl(Request $request): JsonResponse
     {
         $url = $request->input('url', '');

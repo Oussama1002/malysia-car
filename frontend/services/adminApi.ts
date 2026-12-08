@@ -279,10 +279,19 @@ export interface Branch {
   phone: string | null;
   email: string | null;
   is_active: boolean;
+  contract_theme: string | null;
   users_count?: number;
   created_at?: string;
   updated_at?: string;
 }
+
+export interface ContractThemeOption {
+  slug: string;
+  label: string;
+}
+
+export const listContractThemes = () =>
+  apiClient<{ data: ContractThemeOption[] }>('/v1/branches/contract-themes').then((r) => r.data);
 
 export interface BranchUserRow {
   id: string;

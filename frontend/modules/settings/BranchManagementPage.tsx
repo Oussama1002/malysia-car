@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createBranch, deleteBranch, listBranches, updateBranch, type Branch } from '@/services/adminApi';
+import { createBranch, deleteBranch, listBranches, listContractThemes, updateBranch, type Branch, type ContractThemeOption } from '@/services/adminApi';
 import { useAuthSession } from '@/modules/auth/AuthContext';
 import { apiClient } from '@/services/apiClient';
 import { ApiError } from '@/services/apiError';
@@ -270,9 +270,15 @@ const BranchForm: React.FC<{
     phone: branch?.phone ?? '',
     email: branch?.email ?? '',
     is_active: branch?.is_active ?? true,
+    contract_theme: branch?.contract_theme ?? '',
   });
 
   const [resolving, setResolving] = useState(false);
+  const themesQ = useQuery<ContractThemeOption[]>({
+    queryKey: ['branches', 'contract-themes'],
+    queryFn: listContractThemes,
+    staleTime: 10 * 60 * 1000,
+  });
 
   const extractCoordsFromUrl = (url: string): { lat: number; lng: number } | null => {
     let m = url.match(/@(-?\d+\.?\d*),(-?\d+\.?\d*)/);
@@ -475,6 +481,29 @@ const BranchForm: React.FC<{
           </div>
         </div>
       )}
+      <div>
+        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+          Thème de contrat
+        </label>
+        <select
+          className="df-input"
+          value={form.contract_theme ?? ''}
+          onChange={(e) => setForm((f) => ({ ...f, contract_theme: e.target.value || null }))}
+        >
+          <option value="">Formulaire Malysia (défaut)</option>
+          {(themesQ.data ?? [])
+            .filter((t) => t.slug !== 'default')
+            .map((t) => (
+              <option key={t.slug} value={t.slug}>
+                {t.label}
+              </option>
+            ))}
+        </select>
+        <p className="mt-1 text-xs text-slate-400">
+          Même wizard pour toutes les agences — seul le PDF imprimé change
+          selon le formulaire pré-imprimé de l'agence.
+        </p>
+      </div>
       <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
         <input
           type="checkbox"

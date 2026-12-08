@@ -29,7 +29,7 @@
 {{-- Le formulaire vierge scanné, pour une impression sur papier blanc. --}}
 <img class="form-bg" src="{{ resource_path('images/contract-form.jpg') }}" alt="">
 @php
-    $conf = config('contract_form');
+    $conf = $conf ?? config('contract_form');
     $dx = (float) ($conf['offset_x'] ?? 0);
     $dy = (float) ($conf['offset_y'] ?? 0);
     $baseSize = (float) ($conf['font_size'] ?? 8.5);

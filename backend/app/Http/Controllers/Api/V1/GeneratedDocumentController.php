@@ -110,10 +110,14 @@ class GeneratedDocumentController extends Controller
         // les valeurs sortent, placées aux mêmes coordonnées.
         $overlay = $request->query('layout') === 'overlay';
 
+        $theme = app(\App\Services\ContractThemeResolver::class)->resolveForContract($contract);
+
         $doc = $this->pdf->render(
-            view: $overlay ? 'pdf.contract_overlay' : 'pdf.contract_facsimile',
+            view: $overlay ? $theme['overlay_view'] : $theme['facsimile_view'],
             data: [
                 'f' => app(\App\Services\ContractFormFields::class)->forContract($contract),
+                'conf' => $theme['conf'],
+                'theme_slug' => $theme['slug'],
                 'contract' => $contract,
                 'customer' => $contract->customer,
                 'vehicle' => $contract->vehicle,

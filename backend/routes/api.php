@@ -176,6 +176,7 @@ Route::prefix('v1')->group(function () {
 
         // Branches: read-only catalogue used by every screen filter
         Route::get('branches', [BranchController::class, 'index']);
+        Route::get('branches/contract-themes', [BranchController::class, 'contractThemes']);
 
         // ==================================================================
         // Internal chat (discussion) — 1-to-1 messaging between users

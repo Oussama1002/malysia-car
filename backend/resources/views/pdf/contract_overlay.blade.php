@@ -24,7 +24,7 @@
 </head>
 <body>
 @php
-    $conf = config('contract_form');
+    $conf = $conf ?? config('contract_form');
     $dx = (float) ($conf['offset_x'] ?? 0);
     $dy = (float) ($conf['offset_y'] ?? 0);
     $baseSize = (float) ($conf['font_size'] ?? 8.5);

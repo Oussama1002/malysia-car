@@ -28,6 +28,7 @@ class BranchResource extends JsonResource
             'phone' => $b->phone,
             'email' => $b->email,
             'is_active' => (bool) $b->is_active,
+            'contract_theme' => $b->contract_theme,
             'users_count' => $this->whenCounted('users'),
             'created_at' => optional($b->created_at)->toAtomString(),
             'updated_at' => optional($b->updated_at)->toAtomString(),

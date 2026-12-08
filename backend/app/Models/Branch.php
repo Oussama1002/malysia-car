@@ -29,6 +29,7 @@ class Branch extends Model
         'phone',
         'email',
         'is_active',
+        'contract_theme',
     ];
 
     protected $casts = [

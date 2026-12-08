@@ -27,6 +27,7 @@ class StoreBranchRequest extends FormRequest
             'phone' => ['nullable', 'string', 'max:50'],
             'email' => ['nullable', 'email', 'max:255'],
             'is_active' => ['sometimes', 'boolean'],
+            'contract_theme' => ['nullable', 'string', 'max:60'],
         ];
     }
 }
