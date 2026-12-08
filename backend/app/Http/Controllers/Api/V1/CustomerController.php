@@ -135,6 +135,17 @@ class CustomerController extends Controller
     {
         $data = $request->validated();
 
+        // Idempotency : un replay de la file d'écritures hors ligne du
+        // mobile renvoie la même ligne au lieu d'en créer une seconde.
+        if (! empty($data['id'])) {
+            $existing = Customer::query()
+                ->with(['individualProfile', 'companyProfile', 'addresses', 'contacts', 'bankAccounts', 'latestKycCase'])
+                ->find($data['id']);
+            if ($existing) {
+                return ApiResponse::success((new CustomerResource($existing))->resolve($request));
+            }
+        }
+
         // Dé-doublonnage : une demande du site convertie en réservation crée
         // un client. Si le même visiteur revient (ou si l'agent relance la
         // conversion), on retombait sur un nouveau CL-00xx à chaque fois
@@ -191,7 +202,7 @@ class CustomerController extends Controller
 
         $customer = DB::transaction(function () use ($data, $request) {
             $c = new Customer;
-            $c->id = (string) Str::uuid();
+            $c->id = $data['id'] ?? (string) Str::uuid();
             // La génération auto honore Paramètres → Clients
             // (customer_code_prefix / _padding). Le toggle
             // `customer_code_auto_generate` existe pour que l'admin

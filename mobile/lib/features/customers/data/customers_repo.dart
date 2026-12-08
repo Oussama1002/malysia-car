@@ -2,17 +2,25 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/client_uuid.dart';
 import '../../../core/offline/offline_cache.dart';
 import 'customer_detail_dto.dart';
 import 'customer_dossier_dto.dart';
 import 'customer_dto.dart';
 
 class CustomersRepo {
-  CustomersRepo(this._api, {this.cache, this.onOffline, this.onOnline});
+  CustomersRepo(
+    this._api, {
+    this.cache,
+    this.onOffline,
+    this.onOnline,
+    this.enqueueOp,
+  });
   final ApiClient _api;
   final OfflineCache? cache;
   final void Function(DateTime cachedAt, String label)? onOffline;
   final void Function()? onOnline;
+  final Future<void> Function(PendingOp op)? enqueueOp;
 
   Future<List<CustomerDto>> list({
     int perPage = 100,
@@ -120,11 +128,50 @@ class CustomersRepo {
   Future<CustomerDto> create({
     required Map<String, dynamic> body,
   }) async {
-    final data = await _api.postData('/customers', body: body);
-    final m = data is Map<String, dynamic>
-        ? data
-        : (data as Map).map((k, v) => MapEntry(k.toString(), v));
-    return CustomerDto.fromJson(m);
+    final payload = Map<String, dynamic>.from(body);
+    final cid = (payload['id']?.toString().isNotEmpty ?? false)
+        ? payload['id'].toString()
+        : clientUuid();
+    payload['id'] = cid;
+    try {
+      final data = await _api.postData('/customers', body: payload);
+      onOnline?.call();
+      final m = data is Map<String, dynamic>
+          ? data
+          : (data as Map).map((k, v) => MapEntry(k.toString(), v));
+      return CustomerDto.fromJson(m);
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
+      final ind = payload['individual_profile'];
+      final comp = payload['company_profile'];
+      final name = ind is Map
+          ? [ind['first_name'], ind['last_name']].where((e) => e != null && '$e'.isNotEmpty).join(' ').trim()
+          : (comp is Map
+              ? (comp['trade_name'] ?? comp['legal_name'] ?? '').toString()
+              : '');
+      final optimistic = <String, dynamic>{
+        'id': cid,
+        'customer_code': 'LOCAL-${cid.substring(0, 6).toUpperCase()}',
+        'customer_type': payload['customer_type'],
+        'status': payload['status'] ?? 'active',
+        'risk_level': payload['risk_level'] ?? 'normal',
+        'display_name': name,
+        if (ind is Map) 'individual_profile': ind,
+        if (comp is Map) 'company_profile': comp,
+        '_pending_sync': true,
+      };
+      await enqueueOp!.call(PendingOp(
+        id: cid,
+        method: 'POST',
+        path: '/customers',
+        enqueuedAt: DateTime.now(),
+        body: payload,
+        label: 'Création client ${optimistic['customer_code']}',
+        entityKind: 'customer',
+        optimistic: optimistic,
+      ));
+      return CustomerDto.fromJson(optimistic);
+    }
   }
 
   /// Lance l'OCR sur un fichier et attend le résultat.
@@ -228,17 +275,30 @@ final customersRepoProvider = Provider<CustomersRepo>((ref) {
         ref.read(pendingQueueProvider.notifier).flush(api.raw);
       }
     },
+    enqueueOp: (op) => ref.read(pendingQueueProvider.notifier).enqueue(op),
   );
 });
 
-final customersListProvider = FutureProvider<List<CustomerDto>>((ref) {
+final customersListProvider = FutureProvider<List<CustomerDto>>((ref) async {
   final f = ref.watch(customerListFiltersProvider);
-  return ref.watch(customersRepoProvider).list(
+  final list = await ref.watch(customersRepoProvider).list(
         type: f.type,
         kycStatus: f.kycStatus,
         riskLevel: f.riskLevel,
         isBlacklisted: f.isBlacklisted,
       );
+  // Fusion des créations hors ligne en attente de synchro, comme pour
+  // les réservations : tant que le flush n'a pas eu lieu, l'agent voit
+  // le client qu'il vient d'enregistrer, marqué `_pending_sync`.
+  final pending = ref.watch(pendingQueueProvider);
+  if (pending.isEmpty) return list;
+  final seen = {for (final c in list) c.id};
+  final optimistic = pending
+      .where((op) => op.entityKind == 'customer' && op.optimistic != null)
+      .where((op) => !seen.contains(op.id))
+      .map((op) => CustomerDto.fromJson(op.optimistic!))
+      .toList();
+  return [...optimistic, ...list];
 });
 
 final customerDetailProvider =

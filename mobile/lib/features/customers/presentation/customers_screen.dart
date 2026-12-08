@@ -553,6 +553,12 @@ class _CustomerCard extends StatelessWidget {
                               label: 'BLACKLIST',
                               tone: ModuleStatusTone.danger),
                         ],
+                        if (c.pendingSync) ...[
+                          const SizedBox(width: 6),
+                          const ModuleStatusChip(
+                              label: 'EN ATTENTE DE SYNCHRO',
+                              tone: ModuleStatusTone.neutral),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 2),

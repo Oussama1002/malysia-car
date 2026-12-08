@@ -15,6 +15,9 @@ class StoreCustomerRequest extends FormRequest
     public function rules(): array
     {
         return [
+            // Client-provided UUID (mobile offline mode) — doubles as
+            // idempotency key when the queue retries the same request.
+            'id' => ['sometimes', 'uuid'],
             'customer_type' => ['required', 'in:PARTICULIER,ENTREPRISE'],
             'customer_code' => ['nullable', 'string', 'max:50'],
             'status' => ['sometimes', 'in:active,inactive,suspended'],

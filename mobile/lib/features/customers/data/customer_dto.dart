@@ -19,6 +19,7 @@ class CustomerDto {
     this.branchName,
     this.phone,
     this.email,
+    this.pendingSync = false,
   });
 
   final String id;
@@ -37,6 +38,9 @@ class CustomerDto {
   final String? branchName;
   final String? phone;
   final String? email;
+
+  /// Marqueur local : création hors ligne non encore poussée au serveur.
+  final bool pendingSync;
 
   bool get hasIdentityDocument =>
       (nationalId?.trim().isNotEmpty ?? false) ||
@@ -85,6 +89,7 @@ class CustomerDto {
       branchName: branch is Map ? branch['name']?.toString() : null,
       phone: json['primary_phone']?.toString(),
       email: json['primary_email']?.toString(),
+      pendingSync: json['_pending_sync'] == true,
     );
   }
 }
