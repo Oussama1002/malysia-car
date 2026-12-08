@@ -42,9 +42,15 @@ class PaymentsRepo {
   }
 
   Future<void> allocate(String id, List<Map<String, dynamic>> allocations) async {
-    await _api.raw.post('/payments/$id/allocate', data: {
-      'allocations': allocations,
-    });
+    await OfflineCache.runOrQueue(
+      dio: _api.raw,
+      method: 'POST',
+      path: '/payments/$id/allocate',
+      label: 'Allocation paiement $id',
+      body: {'allocations': allocations},
+      enqueueOp: enqueueOp,
+      onOnline: onOnline,
+    );
   }
 
   /// Liste les paiements d'un contrat précis (via `?contract_id=...`).

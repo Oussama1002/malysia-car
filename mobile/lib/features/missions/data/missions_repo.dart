@@ -5,14 +5,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/offline_cache.dart';
 import 'mission_dto.dart';
 
 /// Accès aux missions de l'agent terrain. On passe par le canal mobile dédié
 /// `/v1/mobile-ops/*` : `my-missions` ne renvoie QUE les missions assignées à
 /// l'utilisateur connecté (filtre côté backend par `assigned_user_id`).
 class MissionsRepo {
-  MissionsRepo(this._api);
+  MissionsRepo(this._api, {this.onOnline, this.enqueueOp});
   final ApiClient _api;
+  final void Function()? onOnline;
+  final Future<void> Function(PendingOp op)? enqueueOp;
 
   Future<List<MissionDto>> myMissions({String? status}) async {
     final data = await _api.getData('/mobile-ops/my-missions', query: {
@@ -39,23 +42,52 @@ class MissionsRepo {
   // ── Transitions de cycle de vie ──────────────────────────────────────────
 
   Future<void> accept(String id) async {
-    await _api.raw.post('/mobile-ops/missions/$id/accept');
+    await OfflineCache.runOrQueue(
+      dio: _api.raw,
+      method: 'POST',
+      path: '/mobile-ops/missions/$id/accept',
+      label: 'Accepter mission $id',
+      enqueueOp: enqueueOp,
+      onOnline: onOnline,
+    );
   }
 
   Future<void> start(String id) async {
-    await _api.raw.post('/mobile-ops/missions/$id/start');
+    await OfflineCache.runOrQueue(
+      dio: _api.raw,
+      method: 'POST',
+      path: '/mobile-ops/missions/$id/start',
+      label: 'Démarrer mission $id',
+      enqueueOp: enqueueOp,
+      onOnline: onOnline,
+    );
   }
 
   Future<void> arrive(String id) async {
-    await _api.raw.post('/mobile-ops/missions/$id/arrive');
+    await OfflineCache.runOrQueue(
+      dio: _api.raw,
+      method: 'POST',
+      path: '/mobile-ops/missions/$id/arrive',
+      label: 'Arrivée mission $id',
+      enqueueOp: enqueueOp,
+      onOnline: onOnline,
+    );
   }
 
   Future<void> complete(String id,
       {String status = 'completed', String? notes}) async {
-    await _api.raw.post('/mobile-ops/missions/$id/complete', data: {
-      'status': status,
-      if (notes != null && notes.isNotEmpty) 'notes': notes,
-    });
+    await OfflineCache.runOrQueue(
+      dio: _api.raw,
+      method: 'POST',
+      path: '/mobile-ops/missions/$id/complete',
+      label: 'Clôture mission $id',
+      body: {
+        'status': status,
+        if (notes != null && notes.isNotEmpty) 'notes': notes,
+      },
+      enqueueOp: enqueueOp,
+      onOnline: onOnline,
+    );
   }
 
   // ── Justificatifs terrain ────────────────────────────────────────────────
@@ -185,7 +217,18 @@ bool isNetworkError(Object e) {
 }
 
 final missionsRepoProvider = Provider<MissionsRepo>((ref) {
-  return MissionsRepo(ref.watch(apiClientProvider));
+  final api = ref.watch(apiClientProvider);
+  return MissionsRepo(
+    api,
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
+    enqueueOp: (op) => ref.read(pendingQueueProvider.notifier).enqueue(op),
+  );
 });
 
 /// Filtre de statut courant pour l'écran missions ('' = tous).

@@ -36,33 +36,16 @@ class ReservationsRepo {
     required String path,
     required String label,
     Map<String, dynamic>? body,
-  }) async {
-    try {
-      switch (method) {
-        case 'POST':
-          await _api.raw.post(path, data: body);
-          break;
-        case 'DELETE':
-          await _api.raw.delete(path, data: body);
-          break;
-        default:
-          await _api.raw.request(path, data: body, options: Options(method: method));
-      }
-      onOnline?.call();
-      return true;
-    } catch (e) {
-      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
-      await enqueueOp!.call(PendingOp(
-        id: '${DateTime.now().microsecondsSinceEpoch}',
+  }) =>
+      OfflineCache.runOrQueue(
+        dio: _api.raw,
         method: method,
         path: path,
-        enqueuedAt: DateTime.now(),
-        body: body,
         label: label,
-      ));
-      return true;
-    }
-  }
+        body: body,
+        enqueueOp: enqueueOp,
+        onOnline: onOnline,
+      );
 
   Future<Map<String, dynamic>> checkAvailability({
     required String vehicleId,
@@ -249,9 +232,25 @@ class ReservationsRepo {
 
   Future<Map<String, dynamic>> closeBilling(
       String id, Map<String, dynamic> body) async {
-    final res = await _api.raw.post('/reservations/$id/close-billing', data: body);
-    final body0 = res.data is Map ? (res.data as Map) : const {};
-    return body0.map((k, v) => MapEntry(k.toString(), v));
+    try {
+      final res = await _api.raw.post('/reservations/$id/close-billing', data: body);
+      onOnline?.call();
+      final body0 = res.data is Map ? (res.data as Map) : const {};
+      return body0.map((k, v) => MapEntry(k.toString(), v));
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
+      await enqueueOp!.call(PendingOp(
+        id: '${DateTime.now().microsecondsSinceEpoch}',
+        method: 'POST',
+        path: '/reservations/$id/close-billing',
+        enqueuedAt: DateTime.now(),
+        body: body,
+        label: 'Clôture facturation $id',
+      ));
+      // Pas de retour serveur : on renvoie un placeholder pour que
+      // l'écran continue sans erreur.
+      return {'queued': true};
+    }
   }
 
   // ---------------------------------------------------------------------------

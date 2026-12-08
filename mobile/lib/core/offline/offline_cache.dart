@@ -146,6 +146,60 @@ class OfflineCache {
 
   // ── Détection d'erreur réseau ──────────────────────────────────────────
 
+  /// Execute un POST/PATCH/DELETE ; si le réseau n'est pas joignable et
+  /// qu'une file [enqueueOp] est fournie, l'opération est enfilée pour
+  /// rejeu ultérieur et renvoie `true`. Les erreurs applicatives (4xx,
+  /// 5xx, timeout du serveur) remontent telles quelles.
+  ///
+  /// Partagé entre tous les repos qui veulent offliner une transition :
+  /// handover, allocation de paiement, clôture de facturation, missions.
+  static Future<bool> runOrQueue({
+    required Dio dio,
+    required String method,
+    required String path,
+    required String label,
+    Map<String, dynamic>? body,
+    String? entityKind,
+    Map<String, dynamic>? optimistic,
+    String? idForQueue,
+    Future<void> Function(PendingOp op)? enqueueOp,
+    void Function()? onOnline,
+  }) async {
+    try {
+      switch (method.toUpperCase()) {
+        case 'POST':
+          await dio.post(path, data: body);
+          break;
+        case 'PATCH':
+          await dio.patch(path, data: body);
+          break;
+        case 'PUT':
+          await dio.put(path, data: body);
+          break;
+        case 'DELETE':
+          await dio.delete(path, data: body);
+          break;
+        default:
+          await dio.request(path, data: body, options: Options(method: method));
+      }
+      onOnline?.call();
+      return true;
+    } catch (e) {
+      if (!isOfflineError(e) || enqueueOp == null) rethrow;
+      await enqueueOp(PendingOp(
+        id: idForQueue ?? '${DateTime.now().microsecondsSinceEpoch}',
+        method: method.toUpperCase(),
+        path: path,
+        enqueuedAt: DateTime.now(),
+        body: body,
+        label: label,
+        entityKind: entityKind,
+        optimistic: optimistic,
+      ));
+      return true;
+    }
+  }
+
   /// Vrai quand une DioException ressemble à "pas de réseau". On garde
   /// large pour couvrir 4G coupée, serveur injoignable, DNS raté et
   /// timeout — tout ce qui ne vient pas d'un 4xx/5xx applicatif.
