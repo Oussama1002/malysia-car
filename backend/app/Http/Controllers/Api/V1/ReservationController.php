@@ -1360,5 +1360,86 @@ class ReservationController extends Controller
             ->where('key', $key)
             ->value('value');
     }
+
+    /** GET /v1/reservations/export.xlsx — honors index() filters. */
+    public function export(Request $request)
+    {
+        $q = Reservation::query()->with([
+            'customer.individualProfile',
+            'customer.companyProfile',
+            'vehicle.brand',
+            'vehicle.model',
+        ]);
+
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($vehicleId = $request->query('vehicle_id')) {
+            $q->where('vehicle_id', $vehicleId);
+        }
+        if ($customerId = $request->query('customer_id')) {
+            $q->where('customer_id', $customerId);
+        }
+
+        $rows = [];
+        $q->orderByDesc('created_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $r) {
+                $cust = $r->customer;
+                $ind = $cust?->individualProfile;
+                $comp = $cust?->companyProfile;
+                $customerName = $ind
+                    ? trim(($ind->first_name ?? '').' '.($ind->last_name ?? ''))
+                    : (($comp->trade_name ?? null) ?: ($comp->legal_name ?? ''));
+                $v = $r->vehicle;
+                $vehicle = $v
+                    ? trim(($v->brand?->name ?? $v->brand_name ?? '').' '.($v->model?->model_name ?? $v->model?->name ?? $v->model_name ?? ''))
+                    : '';
+                $plate = $v?->registration_number ?? '';
+                $rows[] = [
+                    $r->reservation_number,
+                    $r->reservation_type ?? '',
+                    $r->status,
+                    $r->source ?? '',
+                    $customerName ?: ($cust?->customer_code ?? ''),
+                    $vehicle,
+                    $plate,
+                    $r->desired_start_at ? \Carbon\Carbon::parse($r->desired_start_at)->format('Y-m-d H:i') : '',
+                    $r->desired_end_at ? \Carbon\Carbon::parse($r->desired_end_at)->format('Y-m-d H:i') : '',
+                    (float) ($r->daily_rate ?? 0),
+                    (int) ($r->allowed_km_per_day ?? 0),
+                    (float) ($r->deposit_amount ?? 0),
+                    (float) ($r->estimated_price ?? 0),
+                    $r->pickup_address ?? '',
+                    $r->delivery_address ?? '',
+                    optional($r->created_at)->format('Y-m-d H:i'),
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Réservations', [
+            'N° réservation',
+            'Type',
+            'Statut',
+            'Origine',
+            'Client',
+            'Véhicule',
+            'Immatriculation',
+            'Début',
+            'Fin',
+            'Tarif/jour',
+            'Km autorisés/jour',
+            "Franchise d'assurance",
+            'Prix estimé',
+            'Adresse de prise',
+            'Adresse de restitution',
+            'Créé le',
+        ], $rows);
+
+        $filename = 'reservations-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }
 

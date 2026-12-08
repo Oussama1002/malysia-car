@@ -449,5 +449,72 @@ class VehicleController extends Controller
 
         return ApiResponse::success((new VehicleResource($v))->resolve($request));
     }
+
+    /** GET /v1/vehicles/export.xlsx — honors index() filters. */
+    public function export(Request $request)
+    {
+        $q = Vehicle::query()->with(['brand', 'model']);
+
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($search = $request->query('search')) {
+            $q->where(function ($w) use ($search) {
+                $w->where('registration_number', 'like', "%{$search}%")
+                    ->orWhere('vin', 'like', "%{$search}%")
+                    ->orWhere('vehicle_code', 'like', "%{$search}%");
+            });
+        }
+        if ($compliance = $request->query('compliance')) {
+            $q->where(function ($b) use ($compliance) {
+                if ($compliance === 'insurance_expired') {
+                    $b->whereDate('insurance_expiry', '<', now()->toDateString());
+                } elseif ($compliance === 'technical_expired') {
+                    $b->whereDate('tech_control_expiry', '<', now()->toDateString());
+                } elseif ($compliance === 'compliance_ok') {
+                    $b->whereDoesntHave('complianceAlerts', fn ($w) => $w->where('status', 'open'));
+                }
+            });
+        }
+
+        $rows = [];
+        $q->orderByDesc('updated_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $v) {
+                $brand = $v->brand?->name ?? $v->brand_name ?? '';
+                $model = $v->model?->model_name ?? $v->model?->name ?? $v->model_name ?? '';
+                $rows[] = [
+                    $v->vehicle_code ?? '',
+                    trim($brand.' '.$model),
+                    $v->registration_number ?? '',
+                    $v->vin ?? '',
+                    $v->status ?? '',
+                    $v->availability_status ?? '',
+                    (float) ($v->daily_rental_price ?? 0),
+                    $v->insurance_expiry?->format('Y-m-d') ?? '',
+                    $v->tech_control_expiry?->format('Y-m-d') ?? '',
+                    optional($v->created_at)->format('Y-m-d') ?? '',
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Véhicules', [
+            'Code',
+            'Marque / Modèle',
+            'Immatriculation',
+            'VIN',
+            'Statut',
+            'Disponibilité',
+            'Tarif/jour (public)',
+            'Assurance expire',
+            'Visite technique',
+            'Ajouté le',
+        ], $rows);
+
+        $filename = 'vehicules-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }
 

@@ -18,6 +18,7 @@ import { companySettingsApi } from '@/services/companySettingsApi';
 import { documentReaderApi } from '@/services/documentReaderApi';
 import { MissionCreationDrawer } from '@/modules/rentals/MissionCreationDrawer';
 import type { FromLeadNavState } from '@/modules/rentals/WebsiteLeadsPage';
+import { exportApi } from '@/services/exportApi';
 
 /** Convertit un ISO date vers le format attendu par `<input type="datetime-local">`. */
 function isoToLocalInput(iso?: string | null): string {
@@ -794,6 +795,18 @@ export const ReservationsOpsPage: React.FC = () => {
       {/* Filtre + actions sur la même ligne : le champ prend la place à
           gauche, les deux boutons restent alignés à droite. */}
       <SearchFilterBar placeholder="Filtrer réservations…" value={q} onChange={setQ}>
+        <button
+          type="button"
+          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"
+          title="Exporter la liste filtrée au format Excel"
+          onClick={() =>
+            exportApi.reservations({
+              status: showArchive ? 'cancelled' : undefined,
+            })
+          }
+        >
+          Exporter Excel
+        </button>
         <button
           type="button"
           className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-black text-slate-700 shadow-sm hover:bg-slate-50"

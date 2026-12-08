@@ -305,6 +305,8 @@ Route::prefix('v1')->group(function () {
         Route::get('franchise-rules', [\App\Http\Controllers\Api\V1\FranchiseRuleController::class, 'index'])
             ->middleware('permission:contracts.view');
 
+        Route::get('vehicles/export', [VehicleController::class, 'export'])
+            ->middleware('permission:vehicles.view');
         Route::get('vehicles', [VehicleController::class, 'index'])
             ->middleware('permission:vehicles.view');
         Route::post('vehicles', [VehicleController::class, 'store'])
@@ -542,6 +544,8 @@ Route::prefix('v1')->group(function () {
         // ==================================================================
         // Phase 8 — Reservations / Missions
         // ==================================================================
+        Route::get('reservations/export', [ReservationController::class, 'export'])
+            ->middleware('permission:reservations.view');
         Route::get('reservations', [ReservationController::class, 'index'])
             ->middleware('permission:reservations.view');
         Route::get('reservations/{reservation}', [ReservationController::class, 'show'])

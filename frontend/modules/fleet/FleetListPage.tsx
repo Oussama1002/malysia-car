@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, getApiBase } from '@/services/apiClient';
 import { ApiError } from '@/services/apiError';
+import { exportApi } from '@/services/exportApi';
 
 type ComplianceFilter = '' | 'insurance_expired' | 'technical_expired' | 'compliance_ok';
 
@@ -85,6 +86,14 @@ export const FleetListPage: React.FC = () => {
           {filterBtn('compliance_ok', 'Conformite OK')}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+          <button
+            type="button"
+            title="Exporter la liste filtrée au format Excel"
+            onClick={() => exportApi.vehicles({ compliance: compliance || undefined })}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-slate-700 hover:bg-slate-50"
+          >
+            Exporter Excel
+          </button>
           <Link className="rounded-lg bg-indigo-600 px-3 py-1.5 text-white hover:bg-indigo-700" to="/fleet/vehicles">
             + Nouveau vehicule
           </Link>

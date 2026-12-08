@@ -61,4 +61,8 @@ export const exportApi = {
     downloadExcel('/v1/invoices/export', params, 'factures.xlsx'),
   payments: (params: Record<string, string | number | boolean | null | undefined>) =>
     downloadExcel('/v1/payments/export', params, 'paiements.xlsx'),
+  reservations: (params: Record<string, string | number | boolean | null | undefined>) =>
+    downloadExcel('/v1/reservations/export', params, 'reservations.xlsx'),
+  vehicles: (params: Record<string, string | number | boolean | null | undefined>) =>
+    downloadExcel('/v1/vehicles/export', params, 'vehicules.xlsx'),
 };
