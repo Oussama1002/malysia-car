@@ -147,6 +147,11 @@ class ContractSignatureRequestController extends Controller
             'is_expired' => $r->isExpired(),
             // Only expose the live link while it can still be used.
             'signing_url' => $r->isSignable() ? $this->signingUrl($r->token) : null,
+            // Mobile agent flow needs the token on its own so the Flutter
+            // app can drive the public OTP + sign endpoints directly
+            // without parsing a URL. Still gated on isSignable so a
+            // spent token isn't leaked back.
+            'token' => $r->isSignable() ? $r->token : null,
             'signed_document_id' => $r->signed_document_id,
             'otp_verified_at' => $r->otp_verified_at?->toIso8601String(),
             'signature' => $signature ? [

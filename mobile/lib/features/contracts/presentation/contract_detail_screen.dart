@@ -15,6 +15,8 @@ import 'contract_pdf_preview_screen.dart';
 import '../data/contract_detail_dto.dart';
 import '../data/contract_dto.dart';
 import '../data/contracts_repo.dart';
+import '../data/signature_repo.dart';
+import 'sign_contract_screen.dart';
 
 /// Fiche contrat : en-tête + onglets glissants (Détails, Échéancier, Paiements,
 /// Documents, Historique, Actions) comme la version web — mais empaquetés
@@ -30,7 +32,7 @@ class ContractDetailScreen extends ConsumerStatefulWidget {
 
 class _ContractDetailScreenState extends ConsumerState<ContractDetailScreen>
     with TickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 7, vsync: this);
+  late final TabController _tabs = TabController(length: 8, vsync: this);
 
   @override
   void dispose() {
@@ -96,6 +98,7 @@ class _ContractDetailScreenState extends ConsumerState<ContractDetailScreen>
                     Tab(text: 'Détails'),
                     Tab(text: 'Échéancier'),
                     Tab(text: 'Paiements'),
+                    Tab(text: 'Signature'),
                     Tab(text: 'Contentieux'),
                     Tab(text: 'Documents'),
                     Tab(text: 'Historique'),
@@ -109,6 +112,7 @@ class _ContractDetailScreenState extends ConsumerState<ContractDetailScreen>
                       _DetailsTab(detail: detail),
                       _ScheduleTab(contractId: widget.id),
                       _PaymentsTab(contractId: widget.id),
+                      _SignatureTab(contract: detail.contract),
                       _LegalTab(contractId: widget.id),
                       _DocumentsTab(contractId: widget.id),
                       _HistoryTab(contractId: widget.id, detail: detail),
@@ -1822,6 +1826,167 @@ class _Transition {
   final String label;
   final IconData icon;
   final bool allowed;
+}
+
+/// Onglet Signature : liste les demandes de signature du contrat et offre
+/// « Faire signer sur ce téléphone » quand l'une d'elles est signable.
+class _SignatureTab extends ConsumerWidget {
+  const _SignatureTab({required this.contract});
+  final ContractDto contract;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final q = ref.watch(contractSignatureRequestsProvider(contract.id));
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        ModuleCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Demandes de signature',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              const Text(
+                'Génère la demande depuis le wizard, puis fais signer directement sur ce téléphone.',
+                style: TextStyle(color: Colors.black54, fontSize: 12),
+              ),
+              const SizedBox(height: 12),
+              q.when(
+                loading: () => const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Center(child: CircularProgressIndicator()),
+                ),
+                error: (e, _) => Text('Erreur : $e',
+                    style: const TextStyle(color: Colors.red)),
+                data: (rows) {
+                  if (rows.isEmpty) {
+                    return const Text(
+                      'Aucune demande de signature pour ce contrat.',
+                      style: TextStyle(color: Colors.black54, fontSize: 13),
+                    );
+                  }
+                  return Column(
+                    children: [
+                      for (final r in rows) ...[
+                        _SignatureRow(
+                          request: r,
+                          onSign: () async {
+                            if (r.token == null) return;
+                            final result = await Navigator.of(context).push<bool>(
+                              MaterialPageRoute(
+                                builder: (_) => SignContractScreen(
+                                  token: r.token!,
+                                  defaultSignerName: r.signerName,
+                                ),
+                              ),
+                            );
+                            if (result == true) {
+                              ref.invalidate(
+                                  contractSignatureRequestsProvider(contract.id));
+                              ref.invalidate(contractDetailProvider(contract.id));
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SignatureRow extends StatelessWidget {
+  const _SignatureRow({required this.request, required this.onSign});
+  final SignatureRequestDto request;
+  final VoidCallback onSign;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (request.status) {
+      'signed' => const Color(0xFF059669),
+      'sent_for_signature' => const Color(0xFFD97706),
+      'rejected' => const Color(0xFFDC2626),
+      'expired' => Colors.black45,
+      _ => Colors.black45,
+    };
+    final label = switch (request.status) {
+      'signed' => 'Signé',
+      'sent_for_signature' => 'En attente de signature',
+      'rejected' => 'Refusé',
+      'expired' => 'Expiré',
+      _ => request.status,
+    };
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: Colors.black12),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(request.signerName ?? '— Signataire —',
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800, fontSize: 14)),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: color),
+                ),
+                child: Text(label,
+                    style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11)),
+              ),
+            ],
+          ),
+          if (request.signerPhone != null) ...[
+            const SizedBox(height: 2),
+            Text(request.signerPhone!,
+                style: const TextStyle(
+                    fontSize: 12, color: Colors.black54)),
+          ],
+          if (request.signedAt != null) ...[
+            const SizedBox(height: 2),
+            Text(
+              'Signé le ${DateFormat('dd/MM/yyyy HH:mm', 'fr').format(request.signedAt!.toLocal())}'
+              '${request.otpVerifiedAt != null ? ' · OTP vérifié' : ''}',
+              style: const TextStyle(fontSize: 12, color: Colors.black54),
+            ),
+          ],
+          if (request.isSignable) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: onSign,
+                icon: const Icon(Icons.edit),
+                label: const Text('Faire signer sur ce téléphone'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF059669),
+                  minimumSize: const Size.fromHeight(46),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ExtendCard extends ConsumerStatefulWidget {
