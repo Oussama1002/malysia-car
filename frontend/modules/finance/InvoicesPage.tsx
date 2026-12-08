@@ -22,12 +22,14 @@ import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 import { DateField } from '@/modules/shared/components/DateField';
 import { exportApi } from '@/services/exportApi';
+import { apiClient, getApiBase } from '@/services/apiClient';
 
 export const InvoicesPage: React.FC = () => {
   const qc = useQueryClient();
   const [filters, setFilters] = useState<InvoiceListParams>({ page: 1, per_page: 25 });
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [dgiOpen, setDgiOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const listQ = useQuery({
@@ -79,6 +81,14 @@ export const InvoicesPage: React.FC = () => {
           </button>
           <button
             type="button"
+            className="df-btn df-btn--ghost"
+            title="Télédéclaration mensuelle DGI (SIMPL-TVA) — XML"
+            onClick={() => setDgiOpen(true)}
+          >
+            Déclaration DGI
+          </button>
+          <button
+            type="button"
             className="df-btn df-btn--primary"
             onClick={() => {
               setError(null);
@@ -89,6 +99,12 @@ export const InvoicesPage: React.FC = () => {
           </button>
         </div>
       </header>
+      {dgiOpen && (
+        <DgiDeclarationDrawer
+          onClose={() => setDgiOpen(false)}
+          onError={(msg) => setError(msg)}
+        />
+      )}
 
       <div className="df-card">
         <div className="df-card__body grid gap-3 md:grid-cols-3 lg:grid-cols-6">
@@ -634,5 +650,171 @@ const InvoiceForm: React.FC<{
         </button>
       </div>
     </form>
+  );
+};
+
+/**
+ * Télédéclaration DGI (Maroc) — modale admin : choix année/mois, aperçu
+ * des totaux (nombre de factures, HT, TVA, TTC), puis téléchargement du
+ * XML prêt pour SIMPL-TVA.
+ */
+const DgiDeclarationDrawer: React.FC<{
+  onClose: () => void;
+  onError: (msg: string) => void;
+}> = ({ onClose, onError }) => {
+  const now = new Date();
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const [year, setYear] = useState<number>(prev.getFullYear());
+  const [month, setMonth] = useState<number>(prev.getMonth() + 1);
+  const [preview, setPreview] = useState<{
+    count: number;
+    total_ht: number;
+    total_tva: number;
+    total_ttc: number;
+  } | null>(null);
+  const [previewing, setPreviewing] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+
+  const fetchPreview = async () => {
+    setPreviewing(true);
+    setPreview(null);
+    try {
+      const qs = new URLSearchParams({ year: String(year), month: String(month) }).toString();
+      const res = await apiClient<{ data: { stats: typeof preview } }>(
+        `/v1/admin/dgi/monthly-declaration/preview?${qs}`,
+      );
+      setPreview(res.data.stats);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const download = async () => {
+    setDownloading(true);
+    try {
+      const raw = localStorage.getItem('df_session');
+      const token = raw ? (JSON.parse(raw) as { token?: string }).token : undefined;
+      const qs = new URLSearchParams({ year: String(year), month: String(month) }).toString();
+      const res = await fetch(`${getApiBase()}/v1/admin/dgi/monthly-declaration?${qs}`, {
+        headers: {
+          Accept: 'application/xml,*/*',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
+      if (!res.ok) throw new Error(`Export impossible (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `dgi-declaration-${year}-${String(month).padStart(2, '0')}.xml`;
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      window.setTimeout(() => {
+        a.remove();
+        URL.revokeObjectURL(url);
+      }, 60_000);
+    } catch (e) {
+      onError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const monthsFr = [
+    'Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin',
+    'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre',
+  ];
+  const yearNow = now.getFullYear();
+  const years = [yearNow, yearNow - 1, yearNow - 2];
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-end bg-slate-900/40">
+      <div className="h-full w-full max-w-lg overflow-y-auto bg-white p-6 shadow-2xl">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 className="text-lg font-black text-slate-900">Déclaration DGI</h2>
+          <button
+            type="button"
+            className="rounded-full p-1 text-slate-400 hover:bg-slate-100"
+            onClick={onClose}
+          >
+            ✕
+          </button>
+        </div>
+        <p className="text-sm text-slate-600">
+          Génère le XML mensuel des factures émises, prêt à importer dans
+          SIMPL-TVA. Les factures annulées et les brouillons sont exclus.
+        </p>
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <label className="text-xs font-semibold text-slate-700">
+            Mois
+            <select
+              value={month}
+              onChange={(e) => {
+                setMonth(Number(e.target.value));
+                setPreview(null);
+              }}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              {monthsFr.map((m, i) => (
+                <option key={i} value={i + 1}>{m}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-700">
+            Année
+            <select
+              value={year}
+              onChange={(e) => {
+                setYear(Number(e.target.value));
+                setPreview(null);
+              }}
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            >
+              {years.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={fetchPreview}
+            disabled={previewing}
+            className="df-btn df-btn--ghost"
+          >
+            {previewing ? 'Calcul…' : 'Aperçu'}
+          </button>
+          <button
+            type="button"
+            onClick={download}
+            disabled={downloading}
+            className="df-btn df-btn--primary"
+          >
+            {downloading ? 'Téléchargement…' : 'Télécharger XML'}
+          </button>
+        </div>
+        {preview && (
+          <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+            <div className="text-xs font-black uppercase tracking-widest text-slate-500">Aperçu</div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+              <div><span className="text-slate-500">Factures</span><br /><span className="font-bold">{preview.count}</span></div>
+              <div><span className="text-slate-500">Total HT</span><br /><span className="font-bold">{formatCurrencyMad(preview.total_ht)}</span></div>
+              <div><span className="text-slate-500">Total TVA</span><br /><span className="font-bold">{formatCurrencyMad(preview.total_tva)}</span></div>
+              <div><span className="text-slate-500">Total TTC</span><br /><span className="font-bold">{formatCurrencyMad(preview.total_ttc)}</span></div>
+            </div>
+          </div>
+        )}
+        <div className="mt-6 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-800">
+          Le fichier utilise les balises du téléservice DGI (TeleDeclaration /
+          Emetteur / Factures / Totaux). Vérifiez avec votre comptable la
+          correspondance exacte avec la version SIMPL-TVA en vigueur avant
+          soumission.
+        </div>
+      </div>
+    </div>
   );
 };

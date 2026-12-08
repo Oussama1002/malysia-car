@@ -808,6 +808,13 @@ Route::prefix('v1')->group(function () {
         // ==================================================================
         Route::get('invoices/export', [InvoiceController::class, 'export'])
             ->middleware('permission:invoices.view');
+        // DGI e-facturation (Maroc) : télédéclaration mensuelle XML.
+        Route::get('admin/dgi/monthly-declaration/preview',
+            [\App\Http\Controllers\Api\V1\DgiController::class, 'preview'])
+            ->middleware('permission:invoices.view');
+        Route::get('admin/dgi/monthly-declaration',
+            [\App\Http\Controllers\Api\V1\DgiController::class, 'download'])
+            ->middleware('permission:invoices.view');
         Route::get('invoices', [InvoiceController::class, 'index'])
             ->middleware('permission:invoices.view');
         Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])

@@ -244,6 +244,11 @@ class CompanySettingsController extends Controller
                 'due_date_source',
                 'legal_footer',
                 'currency_code',
+                // DGI e-facturation (Maroc) : identifiant de l'émetteur dans
+                // la télédéclaration. Repli sur `branding.company_ice` si
+                // vide. `dgi_type_operation` par défaut : 1 = Ventes.
+                'dgi_declarer_ice',
+                'dgi_type_operation',
             ],
             'payments' => [
                 'default_currency',
@@ -327,6 +332,8 @@ class CompanySettingsController extends Controller
                 'due_date_source' => 'reservation_end',
                 'legal_footer' => '',
                 'currency_code' => 'MAD',
+                'dgi_declarer_ice' => '',
+                'dgi_type_operation' => '1',
             ],
             'payments' => [
                 'default_currency' => 'MAD',

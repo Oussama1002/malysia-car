@@ -194,6 +194,19 @@ export const ParametersPage: React.FC = () => {
             <div className="md:col-span-2">
               <TextField multiline label="Mention légale bas de facture" value={draft.invoicing.legal_footer} onChange={(v) => setField('invoicing', 'legal_footer', v)} />
             </div>
+            <div className="md:col-span-2 mt-2 rounded-xl border border-indigo-100 bg-indigo-50/60 p-3">
+              <div className="text-xs font-black uppercase tracking-widest text-indigo-700">DGI e-facturation (Maroc)</div>
+              <p className="mt-1 text-xs text-indigo-900/80">
+                Paramètres de la télédéclaration mensuelle. L'ICE du déclarant retombe sur <span className="font-semibold">Branding → ICE</span> s'il est vide.
+              </p>
+              <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+                <TextField label="ICE du déclarant (DGI)" value={draft.invoicing.dgi_declarer_ice ?? ''} onChange={(v) => setField('invoicing', 'dgi_declarer_ice', v)} hint="Laisser vide pour utiliser Branding → ICE." />
+                <SelectField label="Type d'opération par défaut" value={draft.invoicing.dgi_type_operation ?? '1'} onChange={(v) => setField('invoicing', 'dgi_type_operation', v as any)} options={[
+                  { value: '1', label: '1 — Ventes' },
+                  { value: '2', label: '2 — Prestations de services' },
+                ]} />
+              </div>
+            </div>
           </div>
         )}
 

@@ -32,6 +32,8 @@ export interface CompanySettingsPayload {
     due_date_source: 'reservation_end' | 'issue_date_plus_net';
     legal_footer: string;
     currency_code: string;
+    dgi_declarer_ice: string;
+    dgi_type_operation: '1' | '2';
   };
   payments: {
     default_currency: string;
