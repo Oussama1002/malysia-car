@@ -74,6 +74,14 @@ class PublicSignatureController extends Controller
      */
     public function sendOtp(Request $request, string $token): JsonResponse
     {
+        // Verrou global : tant qu'aucun fournisseur SMS n'est raccordé,
+        // l'endpoint répond 503 pour que l'UI ne propose jamais l'étape.
+        if (! $this->smsProviderConfigured()) {
+            return ApiResponse::error(
+                'La vérification par SMS est désactivée : aucun fournisseur raccordé.',
+                503,
+            );
+        }
         $sr = $this->findRequest($token);
         if (! $sr) {
             return ApiResponse::error('Lien de signature invalide.', 404);
@@ -448,10 +456,24 @@ class PublicSignatureController extends Controller
 
     private function otpRequired(SignatureRequest $sr): bool
     {
-        // On exige l'OTP dès qu'on a de quoi contacter le signer. Pour un
-        // lien partagé sans téléphone/email connu, on retombe sur le flux
-        // historique (nom + signature) pour ne pas bloquer l'agent.
+        // OTP disponible seulement si un fournisseur SMS est raccordé ; sans
+        // ça on retombe sur le flux historique (nom + signature). Les
+        // colonnes `otp_*` restent en base pour le jour où un provider est
+        // branché — il suffira de renseigner SMS_PROVIDER pour réactiver.
+        if (! $this->smsProviderConfigured()) {
+            return false;
+        }
         return ! empty($sr->signer_phone) || ! empty($sr->signer_email);
+    }
+
+    /**
+     * Vrai dès qu'un fournisseur SMS est configuré (variable d'env
+     * `SMS_PROVIDER` non-vide). Sert de verrou pour toute la couche OTP.
+     */
+    private function smsProviderConfigured(): bool
+    {
+        $provider = (string) config('services.sms.provider', env('SMS_PROVIDER', ''));
+        return trim($provider) !== '';
     }
 
     private function maskedPhone(?string $phone): ?string
