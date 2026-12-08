@@ -34,6 +34,8 @@ class PendingOp {
     required this.enqueuedAt,
     this.body,
     this.label,
+    this.entityKind,
+    this.optimistic,
   });
 
   final String id;
@@ -43,6 +45,15 @@ class PendingOp {
   final dynamic body;
   final String? label;
 
+  /// Nom métier de l'entité créée par cette op : 'reservation', 'payment'…
+  /// Permet aux list providers d'injecter l'entité en attente dans la liste
+  /// locale tant que la synchro n'a pas abouti.
+  final String? entityKind;
+
+  /// Snapshot DTO-like de l'entité créée côté client, présenté dans la liste
+  /// avec un chip "en attente de synchro" en attendant le flush.
+  final Map<String, dynamic>? optimistic;
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'method': method,
@@ -50,6 +61,8 @@ class PendingOp {
         'enqueuedAt': enqueuedAt.toIso8601String(),
         if (body != null) 'body': body,
         if (label != null) 'label': label,
+        if (entityKind != null) 'entityKind': entityKind,
+        if (optimistic != null) 'optimistic': optimistic,
       };
 
   factory PendingOp.fromJson(Map<String, dynamic> j) => PendingOp(
@@ -60,6 +73,10 @@ class PendingOp {
             DateTime.tryParse(j['enqueuedAt']?.toString() ?? '') ?? DateTime.now(),
         body: j['body'],
         label: j['label']?.toString(),
+        entityKind: j['entityKind']?.toString(),
+        optimistic: j['optimistic'] is Map
+            ? (j['optimistic'] as Map).map((k, v) => MapEntry(k.toString(), v))
+            : null,
       );
 }
 

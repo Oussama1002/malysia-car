@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/client_uuid.dart';
 import '../../../core/offline/offline_cache.dart';
 import '../../contracts/data/contract_dto.dart';
 import '../../contracts/data/contracts_repo.dart';
@@ -83,10 +84,49 @@ class ReservationsRepo {
   }
 
   Future<Map<String, dynamic>> createReservation(Map<String, dynamic> body) async {
-    final data = await _api.postData('/reservations', body: body);
-    if (data is Map<String, dynamic>) return data;
-    if (data is Map) return data.map((k, v) => MapEntry(k.toString(), v));
-    return const {};
+    // Toujours stamper un UUID client avant d'appeler l'API : si le POST
+    // réussit, le backend accepte cet id (idempotent) ; s'il échoue sur
+    // un fault réseau, on enfile l'op avec le même id et le flush
+    // produira la ligne serveur sous exactement cette clé.
+    final payload = Map<String, dynamic>.from(body);
+    final cid = (payload['id']?.toString().isNotEmpty ?? false)
+        ? payload['id'].toString()
+        : clientUuid();
+    payload['id'] = cid;
+    try {
+      final data = await _api.postData('/reservations', body: payload);
+      onOnline?.call();
+      if (data is Map<String, dynamic>) return data;
+      if (data is Map) return data.map((k, v) => MapEntry(k.toString(), v));
+      return {'id': cid, ...payload};
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
+      // Optimistic snapshot : ce qu'on va afficher dans la liste tant que
+      // le flush n'a pas eu lieu (statut 'draft', marquage pending).
+      final optimistic = <String, dynamic>{
+        'id': cid,
+        'status': payload['is_draft'] == true ? 'draft' : 'reserved',
+        'reservation_number': 'LOCAL-${cid.substring(0, 6).toUpperCase()}',
+        'customer_id': payload['customer_id'],
+        'vehicle_id': payload['vehicle_id'],
+        'reservation_type': payload['reservation_type'],
+        'desired_start_at': payload['desired_start_at'],
+        'desired_end_at': payload['desired_end_at'],
+        'estimated_price': payload['estimated_price'],
+        '_pending_sync': true,
+      };
+      await enqueueOp!.call(PendingOp(
+        id: cid,
+        method: 'POST',
+        path: '/reservations',
+        enqueuedAt: DateTime.now(),
+        body: payload,
+        label: 'Création réservation ${optimistic['reservation_number']}',
+        entityKind: 'reservation',
+        optimistic: optimistic,
+      ));
+      return optimistic;
+    }
   }
 
   Future<ReservationDetailDto> fetchDetail(String id) async {
@@ -308,8 +348,21 @@ final reservationsRepoProvider = Provider<ReservationsRepo>((ref) {
   );
 });
 
-final reservationsListProvider = FutureProvider<List<ReservationDto>>((ref) {
-  return ref.watch(reservationsRepoProvider).list();
+final reservationsListProvider = FutureProvider<List<ReservationDto>>((ref) async {
+  final list = await ref.watch(reservationsRepoProvider).list();
+  // Injection des créations hors ligne en attente : tant qu'elles n'ont
+  // pas été flushées, le serveur ne les connaît pas — on les montre
+  // quand même dans la liste avec un flag `_pending_sync`, pour que
+  // l'agent voie la réservation qu'il vient de créer dans le parking.
+  final pending = ref.watch(pendingQueueProvider);
+  if (pending.isEmpty) return list;
+  final seen = {for (final r in list) r.id};
+  final optimistic = pending
+      .where((op) => op.entityKind == 'reservation' && op.optimistic != null)
+      .where((op) => !seen.contains(op.id))
+      .map((op) => ReservationDto.fromJson(op.optimistic!))
+      .toList();
+  return [...optimistic, ...list];
 });
 
 final reservationDetailProvider =

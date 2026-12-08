@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../../core/offline/client_uuid.dart';
+import '../../../core/offline/offline_cache.dart';
 import '../../contracts/data/contract_dto.dart';
 import '../../contracts/data/contracts_repo.dart';
 import '../../reservations/data/reservation_dto.dart';
@@ -10,8 +12,10 @@ import '../../vehicles/data/vehicles_repo.dart';
 import 'payment_dto.dart';
 
 class PaymentsRepo {
-  PaymentsRepo(this._api);
+  PaymentsRepo(this._api, {this.enqueueOp, this.onOnline});
   final ApiClient _api;
+  final Future<void> Function(PendingOp op)? enqueueOp;
+  final void Function()? onOnline;
 
   Future<List<PaymentDto>> list(PaymentFilters f) async {
     final q = <String, dynamic>{'per_page': 100};
@@ -56,14 +60,48 @@ class PaymentsRepo {
   }
 
   Future<PaymentDto> create(Map<String, dynamic> payload) async {
-    final res = await _api.raw.post('/payments', data: payload);
-    final body = res.data is Map && (res.data as Map).containsKey('data')
-        ? (res.data as Map)['data']
-        : res.data;
-    final map = body is Map
-        ? body.map((k, v) => MapEntry(k.toString(), v))
-        : <String, dynamic>{};
-    return PaymentDto.fromJson(map);
+    final body = Map<String, dynamic>.from(payload);
+    final cid = (body['id']?.toString().isNotEmpty ?? false)
+        ? body['id'].toString()
+        : clientUuid();
+    body['id'] = cid;
+    try {
+      final res = await _api.raw.post('/payments', data: body);
+      onOnline?.call();
+      final raw = res.data is Map && (res.data as Map).containsKey('data')
+          ? (res.data as Map)['data']
+          : res.data;
+      final map = raw is Map
+          ? raw.map((k, v) => MapEntry(k.toString(), v))
+          : <String, dynamic>{};
+      return PaymentDto.fromJson(map);
+    } catch (e) {
+      if (!OfflineCache.isOfflineError(e) || enqueueOp == null) rethrow;
+      final optimistic = <String, dynamic>{
+        'id': cid,
+        'payment_number': 'LOCAL-${cid.substring(0, 6).toUpperCase()}',
+        'customer_id': body['customer_id'],
+        'contract_id': body['contract_id'],
+        'reservation_id': body['reservation_id'],
+        'amount': body['amount'],
+        'payment_method': body['payment_method'],
+        'payment_type': body['payment_type'],
+        'payment_date': body['payment_date'],
+        'status': 'pending_sync',
+        '_pending_sync': true,
+      };
+      await enqueueOp!.call(PendingOp(
+        id: cid,
+        method: 'POST',
+        path: '/payments',
+        enqueuedAt: DateTime.now(),
+        body: body,
+        label: 'Encaissement ${optimistic['payment_number']}',
+        entityKind: 'payment',
+        optimistic: optimistic,
+      ));
+      return PaymentDto.fromJson(optimistic);
+    }
   }
 }
 
@@ -112,8 +150,20 @@ class PaymentFilters {
       search.hashCode ^ status.hashCode ^ method.hashCode ^ from.hashCode ^ to.hashCode;
 }
 
-final paymentsRepoProvider =
-    Provider<PaymentsRepo>((ref) => PaymentsRepo(ref.watch(apiClientProvider)));
+final paymentsRepoProvider = Provider<PaymentsRepo>((ref) {
+  final api = ref.watch(apiClientProvider);
+  return PaymentsRepo(
+    api,
+    enqueueOp: (op) => ref.read(pendingQueueProvider.notifier).enqueue(op),
+    onOnline: () {
+      ref.read(offlineStatusProvider.notifier).markOnline();
+      final pending = ref.read(pendingQueueProvider);
+      if (pending.isNotEmpty) {
+        ref.read(pendingQueueProvider.notifier).flush(api.raw);
+      }
+    },
+  );
+});
 
 final paymentFiltersProvider =
     StateProvider<PaymentFilters>((ref) => const PaymentFilters());

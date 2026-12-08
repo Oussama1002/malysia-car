@@ -106,6 +106,9 @@ class ReservationController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            // Client-provided UUID (mobile offline mode) — doubles as an
+            // idempotency key when a flush retries a stored request.
+            'id' => ['sometimes', 'uuid'],
             'customer_id' => ['required', 'uuid'],
             'vehicle_id' => ['required_without:vehicle_ids', 'nullable', 'uuid'],
             // Draft intentions can shortlist several vehicles in one reservation.
@@ -137,6 +140,20 @@ class ReservationController extends Controller
         ]);
 
         $isDraft = (bool) ($data['is_draft'] ?? false);
+
+        // Idempotency : un replay de la file d'écritures hors ligne du
+        // mobile renvoie la même ligne au lieu d'en créer une seconde.
+        if (! empty($data['id'])) {
+            $existing = Reservation::withoutGlobalScopes()->find($data['id']);
+            if ($existing) {
+                return ApiResponse::success(
+                    $existing->fresh()->toArray(),
+                    null,
+                    null,
+                    200,
+                );
+            }
+        }
 
         // Multi-vehicle shortlist only makes sense for drafts; the primary
         // vehicle_id is the first candidate until one is chosen at validation.
@@ -232,7 +249,7 @@ class ReservationController extends Controller
             $estimatedPrice = $data['estimated_price'] ?? ($dailyRate ? $dailyRate * $days : null);
 
             return Reservation::query()->create([
-                'id' => (string) Str::uuid(),
+                'id' => $data['id'] ?? (string) Str::uuid(),
                 'company_id' => $companyId,
                 'branch_id' => $data['branch_id'] ?? null,
                 'reservation_number' => $this->generateReservationNumber(),

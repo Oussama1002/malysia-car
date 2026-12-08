@@ -239,6 +239,7 @@ const Map<String, String> kPaymentStatusLabel = {
   'failed': 'Échoué',
   'bounced': 'Chèque rejeté',
   'returned': 'Retourné',
+  'pending_sync': 'En attente de synchro',
 };
 
 String paymentMethodFr(String raw) =>

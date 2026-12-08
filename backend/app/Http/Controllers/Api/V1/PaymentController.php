@@ -125,6 +125,9 @@ class PaymentController extends Controller
     public function store(Request $request): JsonResponse
     {
         $data = $request->validate([
+            // Client-provided UUID (mobile offline replay) — doubles as an
+            // idempotency key when the queue retries the same request.
+            'id' => ['sometimes', 'uuid'],
             'customer_id' => ['required', 'uuid', 'exists:customers,id'],
             'contract_id' => ['nullable', 'uuid'],
             'reservation_id' => ['nullable', 'uuid'],
@@ -191,10 +194,18 @@ class PaymentController extends Controller
             }
         }
 
+        // Idempotency sur rejouer d'un POST hors ligne.
+        if (! empty($data['id'])) {
+            $existing = Payment::query()->find($data['id']);
+            if ($existing) {
+                return ApiResponse::success($existing->fresh()->toArray(), null, null, 200);
+            }
+        }
+
         $payment = null;
         DB::transaction(function () use (&$payment, $data, $request) {
             $payment = Payment::create([
-                'id' => (string) Str::uuid(),
+                'id' => $data['id'] ?? (string) Str::uuid(),
                 'company_id' => optional($request->user())->company_id,
                 'branch_id' => $data['branch_id'] ?? optional($request->user())->branch_id,
                 'payment_number' => $this->generatePaymentNumber(),

@@ -24,6 +24,7 @@ class ReservationDto {
     this.allowedKmPerDay,
     this.depositAmount,
     this.source,
+    this.pendingSync = false,
   });
 
   final String id;
@@ -49,6 +50,11 @@ class ReservationDto {
   /// landing-page lead, 'manual' / null for agent-created ones. Only
   /// 'website_lead' carries a tarif forward to the contract wizard.
   final String? source;
+
+  /// Marqueur local : la réservation a été créée hors ligne et n'a pas
+  /// encore été poussée au serveur. Les écrans l'affichent avec un chip
+  /// "En attente de synchro" et désactivent les actions destructives.
+  final bool pendingSync;
 
   bool get isDraft => status.toLowerCase() == 'draft';
   bool get isCancelled => status.toLowerCase() == 'cancelled';
@@ -80,6 +86,7 @@ class ReservationDto {
       allowedKmPerDay: allowedKmPerDay,
       depositAmount: depositAmount,
       source: source,
+      pendingSync: pendingSync,
     );
   }
 
@@ -114,6 +121,7 @@ class ReservationDto {
           int.tryParse(json['allowed_km_per_day']?.toString() ?? ''),
       depositAmount: _toDouble(json['deposit_amount']),
       source: json['source']?.toString(),
+      pendingSync: json['_pending_sync'] == true,
     );
   }
 

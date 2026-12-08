@@ -634,6 +634,10 @@ class _ReservationCard extends StatelessWidget {
               child: Row(
                 children: [
                   if (r.isDraft) const _DraftChip() else _StatusChip(status: r.status),
+                  if (r.pendingSync) ...[
+                    const SizedBox(width: 6),
+                    const _PendingSyncChip(),
+                  ],
                   const SizedBox(width: 8),
                   for (final btn in _actions(context)) ...[
                     btn,
@@ -707,6 +711,34 @@ class _DraftChip extends StatelessWidget {
           Text('INTENTION · NON VALIDÉE',
               style: TextStyle(
                   color: Color(0xFFB45309),
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: 0.5)),
+        ],
+      ),
+    );
+  }
+}
+
+class _PendingSyncChip extends StatelessWidget {
+  const _PendingSyncChip();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEFF6FF),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: const Color(0xFF3B82F6), width: 1.2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          Icon(Icons.cloud_upload_outlined, size: 11, color: Color(0xFF1D4ED8)),
+          SizedBox(width: 4),
+          Text('EN ATTENTE DE SYNCHRO',
+              style: TextStyle(
+                  color: Color(0xFF1D4ED8),
                   fontSize: 9.5,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 0.5)),
