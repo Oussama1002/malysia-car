@@ -137,6 +137,31 @@ class ContractsRepo {
     }
   }
 
+  /// Prolongation en 1 clic : `POST /contracts/{id}/extend` avec `extra_days`.
+  /// Renvoie le delta appliqué (montant supplémentaire à encaisser) et le
+  /// tarif journalier calculé par le serveur — utiles pour afficher un
+  /// toast parlant à l'agent.
+  Future<({double delta, double dailyRate})> extend(
+    String id, {
+    required int extraDays,
+    String? notes,
+  }) async {
+    final res = await _api.raw.post('/contracts/$id/extend', data: {
+      'extra_days': extraDays,
+      if (notes != null && notes.isNotEmpty) 'notes': notes,
+    });
+    final data = res.data is Map && (res.data as Map).containsKey('data')
+        ? (res.data as Map)['data']
+        : res.data;
+    double d(dynamic v) {
+      if (v == null) return 0;
+      if (v is num) return v.toDouble();
+      return double.tryParse(v.toString()) ?? 0;
+    }
+    final map = data is Map ? data : const {};
+    return (delta: d(map['delta']), dailyRate: d(map['daily_rate']));
+  }
+
   /// Résiliation : POST /contracts/{id}/terminate avec un motif requis par
   /// le backend (StoreContractRequest-like validation). Sans motif le
   /// serveur renvoie 422 et le bouton "Résilier" paraît cassé.

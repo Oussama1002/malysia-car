@@ -101,6 +101,7 @@ const INSTALLMENT_STATUS_FR: Record<string, { label: string; cls: string }> = {
 export const ContractDetailPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const cid = id ?? '';
   const [tab, setTab] = useState('details');
   const [showEarlyReturn, setShowEarlyReturn] = useState(false);
@@ -217,6 +218,14 @@ export const ContractDetailPage: React.FC = () => {
                 ↩ Retour anticipé
               </button>
             )}
+            {/* Prolongation 1-clic — LCD actifs/approuvés uniquement. */}
+            {(c.status === 'active' || c.status === 'approved') &&
+              String(c.type ?? '').toUpperCase() === 'LOCATION_COURTE' && (
+                <ExtendContractButton
+                  contractId={String(c.id ?? id)}
+                  onDone={() => qc.invalidateQueries({ queryKey: queryKeys.contracts.one(String(c.id ?? id)) })}
+                />
+              )}
           </div>
         </div>
       </div>
@@ -1010,3 +1019,110 @@ const EarlyReturnModal: React.FC<{
 
   return createPortal(modal, document.body);
 };
+
+/**
+ * Prolongation en un clic depuis le détail d'un contrat LCD. Les
+ * presets +1 / +3 / +7 couvrent 90 % des demandes comptoir ; le champ
+ * libre reste là pour les cas « 2 semaines ». Pas de modale : clic →
+ * confirmation inline → appel.
+ */
+const ExtendContractButton: React.FC<{
+  contractId: string;
+  onDone?: () => void;
+}> = ({ contractId, onDone }) => {
+  const [open, setOpen] = useState(false);
+  const [extra, setExtra] = useState<number>(3);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const apply = async (days: number) => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await contractsApi.extend(contractId, days);
+      setToast(
+        `+${days} jour${days > 1 ? 's' : ''} appliqués — ` +
+          `${formatCurrencyMad(res.delta)} à encaisser (tarif journalier ${formatCurrencyMad(res.daily_rate)}).`,
+      );
+      setOpen(false);
+      onDone?.();
+      window.setTimeout(() => setToast(null), 6000);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Prolongation refusée.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!open) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800 hover:bg-emerald-100 transition-colors"
+          title="Prolonger de quelques jours (même véhicule)"
+        >
+          + Prolonger
+        </button>
+        {toast && (
+          <div className="fixed bottom-6 right-6 z-50 max-w-sm rounded-2xl border border-emerald-200 bg-white px-4 py-3 text-sm font-semibold text-emerald-800 shadow-xl">
+            {toast}
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="inline-flex items-center gap-2 rounded-2xl border border-emerald-300 bg-emerald-50 px-3 py-2">
+      {[1, 3, 7].map((n) => (
+        <button
+          key={n}
+          type="button"
+          disabled={busy}
+          onClick={() => apply(n)}
+          className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50 hover:bg-emerald-700"
+        >
+          +{n}j
+        </button>
+      ))}
+      <div className="flex items-center gap-1 pl-2 border-l border-emerald-200">
+        <input
+          type="number"
+          min={1}
+          max={365}
+          value={extra}
+          onChange={(e) => setExtra(Math.max(1, Number(e.target.value) || 1))}
+          className="w-16 rounded-lg border border-emerald-300 bg-white px-2 py-1 text-sm font-semibold"
+          disabled={busy}
+        />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => apply(extra)}
+          className="rounded-xl bg-emerald-800 px-3 py-1.5 text-xs font-black text-white disabled:opacity-50 hover:bg-emerald-900"
+        >
+          Appliquer
+        </button>
+      </div>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(false);
+          setError(null);
+        }}
+        disabled={busy}
+        className="rounded-xl px-2 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+      >
+        Annuler
+      </button>
+      {error && (
+        <div className="ml-2 max-w-xs rounded-xl border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-semibold text-rose-700">
+          {error}
+        </div>
+      )}
+    </div>
+  );
+};
+

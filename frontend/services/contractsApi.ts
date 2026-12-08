@@ -115,6 +115,36 @@ export const contractsApi = {
     return res.data;
   },
 
+  /**
+   * Prolongation en 1 clic : +N jours sur un contrat actif / approuvé.
+   * Côté backend : re-vérifie la disponibilité du véhicule, décale
+   * end_date et incrémente base_amount du prorata.
+   */
+  async extend(
+    id: number | string,
+    extraDays: number,
+    notes?: string,
+  ): Promise<{
+    contract: ContractDto;
+    extension: { id: string; old_end_at: string; new_end_at: string; additional_amount: number };
+    delta: number;
+    daily_rate: number;
+  }> {
+    const res = await apiClient<{
+      data: {
+        contract: ContractDto;
+        extension: { id: string; old_end_at: string; new_end_at: string; additional_amount: number };
+        delta: number;
+        daily_rate: number;
+      };
+      meta?: { message?: string };
+    }>(`/v1/contracts/${id}/extend`, {
+      method: 'POST',
+      body: JSON.stringify({ extra_days: extraDays, notes }),
+    });
+    return res.data;
+  },
+
   async update(id: number | string, payload: Partial<ContractDto> & { type: string; clientId: number | string }): Promise<ContractDto> {
     if (!hasBackend()) {
       throw new Error('Backend required for contract update (set VITE_API_BASE).');

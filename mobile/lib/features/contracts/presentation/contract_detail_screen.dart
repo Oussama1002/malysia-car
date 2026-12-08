@@ -1699,6 +1699,12 @@ class _ActionsTabState extends ConsumerState<_ActionsTab> {
     return s != 'active' && s != 'signed';
   }
 
+  bool _canExtend() {
+    final s = widget.contract.status.toLowerCase();
+    final t = widget.contract.type.toUpperCase();
+    return (s == 'active' || s == 'approved') && t == 'LOCATION_COURTE';
+  }
+
   @override
   Widget build(BuildContext context) {
     final transitions = _options();
@@ -1757,6 +1763,20 @@ class _ActionsTabState extends ConsumerState<_ActionsTab> {
             ],
           ),
         ),
+        if (_canExtend()) ...[
+          const SizedBox(height: 12),
+          _ExtendCard(
+            contractId: widget.contractId,
+            busy: _busy,
+            setBusy: (b) => setState(() => _busy = b),
+            onApplied: (msg) {
+              setState(() => _msg = msg);
+              ref.invalidate(contractDetailProvider(widget.contractId));
+              ref.invalidate(contractsListProvider);
+            },
+            onError: (msg) => setState(() => _msg = msg),
+          ),
+        ],
         const SizedBox(height: 12),
         ModuleCard(
           child: Column(
@@ -1802,4 +1822,115 @@ class _Transition {
   final String label;
   final IconData icon;
   final bool allowed;
+}
+
+class _ExtendCard extends ConsumerStatefulWidget {
+  const _ExtendCard({
+    required this.contractId,
+    required this.busy,
+    required this.setBusy,
+    required this.onApplied,
+    required this.onError,
+  });
+  final String contractId;
+  final bool busy;
+  final void Function(bool) setBusy;
+  final void Function(String) onApplied;
+  final void Function(String) onError;
+
+  @override
+  ConsumerState<_ExtendCard> createState() => _ExtendCardState();
+}
+
+class _ExtendCardState extends ConsumerState<_ExtendCard> {
+  int _custom = 3;
+  final TextEditingController _ctl = TextEditingController(text: '3');
+
+  Future<void> _apply(int days) async {
+    widget.setBusy(true);
+    try {
+      final res = await ref
+          .read(contractsRepoProvider)
+          .extend(widget.contractId, extraDays: days);
+      final msg = '+$days jour${days > 1 ? 's' : ''} appliqués — ' +
+          '${res.delta.toStringAsFixed(2)} MAD à encaisser ' +
+          '(tarif/jour ${res.dailyRate.toStringAsFixed(2)} MAD).';
+      widget.onApplied(msg);
+    } catch (e) {
+      widget.onError('Prolongation refusée : $e');
+    } finally {
+      if (mounted) widget.setBusy(false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ModuleCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Prolonger (même véhicule)',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          const Text(
+            'La fin est décalée, le montant augmente au prorata du tarif journalier. La disponibilité est revérifiée.',
+            style: TextStyle(color: Colors.black54, fontSize: 12),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final n in [1, 3, 7])
+                FilledButton(
+                  onPressed: widget.busy ? null : () => _apply(n),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFF059669),
+                    minimumSize: const Size(72, 44),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: Text('+${n}j',
+                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _ctl,
+                  enabled: !widget.busy,
+                  keyboardType: TextInputType.number,
+                  onChanged: (v) {
+                    final n = int.tryParse(v) ?? 0;
+                    setState(() => _custom = n > 0 ? n : 1);
+                  },
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre de jours',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: widget.busy || _custom < 1
+                    ? null
+                    : () => _apply(_custom),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(46),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: const Text('Appliquer'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }

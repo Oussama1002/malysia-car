@@ -479,6 +479,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:contracts.terminate');
         Route::post('contracts/{contract}/generate-schedule', [ContractController::class, 'generateSchedule'])
             ->middleware('permission:contracts.generate_schedule');
+        Route::post('contracts/{contract}/extend', [ContractController::class, 'extend'])
+            ->middleware('permission:rentals.extension');
 
         // Electronic signature — create / list signing requests for a contract.
         Route::get('contracts/{contract}/signature-requests', [ContractSignatureRequestController::class, 'index'])

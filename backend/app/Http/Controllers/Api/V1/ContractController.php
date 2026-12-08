@@ -1163,5 +1163,150 @@ class ContractController extends Controller
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ])->deleteFileAfterSend(true);
     }
+
+    /**
+     * POST /v1/contracts/{contract}/extend
+     *
+     * Prolongation « +N jours » en un clic depuis le contrat actif. Le
+     * véhicule reste identique, l'agence confirme la disponibilité, la
+     * fin se décale, et le montant du contrat augmente du prorata (tarif
+     * journalier calculé sur la durée initiale).
+     *
+     * Impacts :
+     *   - contract.end_date avance
+     *   - contract.base_amount += extra_days × daily_rate
+     *   - réservation liée : desired_end_at + estimated_price synchronisés
+     *   - RentalExtension créée (historique financier et métier)
+     *   - AuditLog `extension_applied`
+     *
+     * Volontairement limité aux contrats courts (LOCATION_COURTE) en
+     * statut actif/approuvé : les LLD passent par l'avenant mensuel qui
+     * suit un autre circuit.
+     */
+    public function extend(Request $request, Contract $contract): JsonResponse
+    {
+        $data = $request->validate([
+            'extra_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $type = strtoupper((string) $contract->contract_type);
+        if ($type !== 'LOCATION_COURTE') {
+            return ApiResponse::error(
+                'La prolongation en un clic est réservée aux contrats courte durée (LCD).',
+                422,
+            );
+        }
+        $status = strtolower((string) $contract->status);
+        if (! in_array($status, ['active', 'approved'], true)) {
+            return ApiResponse::error(
+                'Seul un contrat actif ou approuvé peut être prolongé (statut actuel : '.$status.').',
+                422,
+            );
+        }
+        if (! $contract->end_date || ! $contract->start_date) {
+            return ApiResponse::error(
+                'Les dates du contrat sont manquantes — complétez start_date et end_date avant la prolongation.',
+                422,
+            );
+        }
+
+        $extraDays = (int) $data['extra_days'];
+        $start = Carbon::parse($contract->start_date);
+        $oldEnd = Carbon::parse($contract->end_date);
+        $newEnd = $oldEnd->copy()->addDays($extraDays);
+
+        // Tarif journalier déduit du montant de base et de la durée initiale.
+        // On utilise ceil pour couvrir le cas limite où start_date == end_date
+        // (prolongation d'une location d'un jour).
+        $originalDays = max(1, $start->diffInDays($oldEnd));
+        $baseBefore = (float) ($contract->base_amount ?? 0);
+        $dailyRate = $baseBefore > 0 ? round($baseBefore / $originalDays, 2) : 0.0;
+        $delta = round($dailyRate * $extraDays, 2);
+
+        $result = DB::transaction(function () use ($contract, $newEnd, $oldEnd, $delta, $dailyRate, $extraDays, $data, $request) {
+            $locked = Contract::query()->whereKey($contract->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->vehicle_id) {
+                $this->rentalAvailability->assertVehicleAvailableWithLock(
+                    (string) $locked->vehicle_id,
+                    Carbon::parse($locked->start_date),
+                    $newEnd,
+                    null,
+                    (string) $locked->id,
+                );
+            }
+
+            $before = [
+                'end_date' => (string) $oldEnd->toDateString(),
+                'base_amount' => (float) ($locked->base_amount ?? 0),
+            ];
+            $locked->end_date = $newEnd->toDateString();
+            $locked->base_amount = (float) ($locked->base_amount ?? 0) + $delta;
+            $locked->save();
+
+            // Synchronise la réservation liée (même couple client/véhicule
+            // encore ouverte) pour que la timeline flotte et les KPIs restent
+            // cohérents : fin + prix estimé.
+            $reservation = \App\Models\Reservation::query()
+                ->where('customer_id', $locked->customer_id)
+                ->where('vehicle_id', $locked->vehicle_id)
+                ->whereNotIn('status', ['cancelled', 'closed'])
+                ->orderByDesc('created_at')
+                ->first();
+            if ($reservation) {
+                $reservation->desired_end_at = $newEnd;
+                $reservation->estimated_price = (float) ($reservation->estimated_price ?? 0) + $delta;
+                $reservation->save();
+            }
+
+            $extension = \App\Models\RentalExtension::query()->create([
+                'id' => (string) Str::uuid(),
+                'reservation_id' => $reservation?->id,
+                'contract_id' => $locked->id,
+                'old_end_at' => $oldEnd,
+                'new_end_at' => $newEnd,
+                'additional_amount' => $delta,
+                'status' => 'applied',
+                'requested_by' => $request->user()?->id,
+                'requested_at' => now(),
+                'resolved_at' => now(),
+                'resolved_by' => $request->user()?->id,
+                'notes' => $data['notes'] ?? '+'.$extraDays.' jours (prolongation 1-clic)',
+            ]);
+
+            AuditLogger::record(
+                action: 'extension_applied',
+                user: $request->user(),
+                entityType: $locked->getMorphClass(),
+                entityId: $locked->id,
+                module: 'contracts',
+                before: $before,
+                after: [
+                    'end_date' => (string) $newEnd->toDateString(),
+                    'base_amount' => (float) $locked->base_amount,
+                    'extra_days' => $extraDays,
+                    'daily_rate' => $dailyRate,
+                    'additional_amount' => $delta,
+                ],
+                request: $request,
+                label: 'Prolongation +'.$extraDays.' jours',
+            );
+
+            return [
+                'contract' => $locked->fresh(['customer', 'vehicle.brand', 'vehicle.model']),
+                'extension' => $extension,
+                'delta' => $delta,
+                'daily_rate' => $dailyRate,
+            ];
+        });
+
+        return ApiResponse::success([
+            'contract' => (new \App\Http\Resources\ContractResource($result['contract']))->resolve($request),
+            'extension' => $result['extension'],
+            'delta' => $result['delta'],
+            'daily_rate' => $result['daily_rate'],
+        ], ['message' => 'Prolongation appliquée : +'.$extraDays.' jours, '.number_format($result['delta'], 2, ',', ' ').' MAD à encaisser.']);
+    }
 }
 
