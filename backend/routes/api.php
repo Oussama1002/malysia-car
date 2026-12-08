@@ -453,6 +453,8 @@ Route::prefix('v1')->group(function () {
         Route::delete('contract-templates/{contractTemplate}', [ContractTemplateController::class, 'destroy'])
             ->middleware('permission:contract_templates.manage');
 
+        Route::get('contracts/export', [ContractController::class, 'export'])
+            ->middleware('permission:contracts.view');
         Route::get('contracts', [ContractController::class, 'index'])
             ->middleware('permission:contracts.view');
         Route::get('contracts/{contract}', [ContractController::class, 'show'])
@@ -688,6 +690,8 @@ Route::prefix('v1')->group(function () {
         Route::patch('website-leads/vehicles/{vehicle}/price', [\App\Http\Controllers\Api\V1\WebsiteLeadController::class, 'setPrice'])
             ->middleware('permission:vehicles.update');
 
+        Route::get('customers/export', [CustomerController::class, 'export'])
+            ->middleware('permission:customers.view');
         Route::get('customers', [CustomerController::class, 'index'])
             ->middleware('permission:customers.view');
         Route::get('customers/{customer}', [CustomerController::class, 'show'])
@@ -796,6 +800,8 @@ Route::prefix('v1')->group(function () {
         // ==================================================================
         // Phase 10 — Invoicing / Payments / Treasury
         // ==================================================================
+        Route::get('invoices/export', [InvoiceController::class, 'export'])
+            ->middleware('permission:invoices.view');
         Route::get('invoices', [InvoiceController::class, 'index'])
             ->middleware('permission:invoices.view');
         Route::get('invoices/{invoice}', [InvoiceController::class, 'show'])
@@ -815,6 +821,8 @@ Route::prefix('v1')->group(function () {
         Route::post('contracts/{contract}/generate-invoice', [InvoiceController::class, 'generateFromContract'])
             ->middleware('permission:invoices.generate_from_contract');
 
+        Route::get('payments/export', [PaymentController::class, 'export'])
+            ->middleware('permission:payments.view');
         Route::get('payments', [PaymentController::class, 'index'])
             ->middleware('permission:payments.view');
         Route::get('payments/{payment}', [PaymentController::class, 'show'])

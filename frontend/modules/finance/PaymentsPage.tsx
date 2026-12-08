@@ -23,6 +23,7 @@ import { endpoints } from '@/services/endpoints';
 import { queryKeys } from '@/services/queryKeys';
 import { ApiError } from '@/services/apiError';
 import { LinkedAccountingEntryBadge } from '@/modules/accounting/LinkedAccountingEntryBadge';
+import { exportApi } from '@/services/exportApi';
 
 /**
  * Unpack any error (including Laravel 422 validation bags and 500 exceptions
@@ -153,16 +154,42 @@ export const PaymentsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900">Paiements</h1>
         </div>
-        <button
-          type="button"
-          className="df-btn df-btn--primary"
-          onClick={() => {
-            setError(null);
-            setCreateOpen(true);
-          }}
-        >
-          + Nouveau paiement
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="df-btn df-btn--ghost"
+            title="Exporter la liste filtrée au format Excel"
+            onClick={() =>
+              exportApi
+                .payments({
+                  search: search || undefined,
+                  status: filters.status ?? undefined,
+                  payment_method: filters.payment_method ?? undefined,
+                  payment_type: filters.payment_type ?? undefined,
+                  payment_direction: filters.payment_direction ?? undefined,
+                  from: filters.from ?? undefined,
+                  to: filters.to ?? undefined,
+                  branch_id: filters.branch_id ?? undefined,
+                  customer_id: filters.customer_id ?? undefined,
+                  contract_id: filters.contract_id ?? undefined,
+                  reservation_id: filters.reservation_id ?? undefined,
+                })
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            Exporter Excel
+          </button>
+          <button
+            type="button"
+            className="df-btn df-btn--primary"
+            onClick={() => {
+              setError(null);
+              setCreateOpen(true);
+            }}
+          >
+            + Nouveau paiement
+          </button>
+        </div>
       </header>
 
       {/* ── Filters ──────────────────────────────────────────────── */}

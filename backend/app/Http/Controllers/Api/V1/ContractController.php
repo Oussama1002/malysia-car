@@ -1094,5 +1094,74 @@ class ContractController extends Controller
 
         return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
+
+    /** GET /v1/contracts/export.xlsx — honors index() filters. */
+    public function export(Request $request)
+    {
+        $q = Contract::query()->with(['customer.individualProfile', 'customer.companyProfile', 'vehicle.brand', 'vehicle.model']);
+
+        if ($type = $request->query('type')) {
+            $q->where('contract_type', $type);
+        }
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($customerId = $request->query('customer_id')) {
+            $q->where('customer_id', $customerId);
+        }
+        if ($vehicleId = $request->query('vehicle_id')) {
+            $q->where('vehicle_id', $vehicleId);
+        }
+
+        $rows = [];
+        $q->orderByDesc('updated_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $c) {
+                $cust = $c->customer;
+                $ind = $cust?->individualProfile;
+                $comp = $cust?->companyProfile;
+                $customerName = $ind
+                    ? trim(($ind->first_name ?? '').' '.($ind->last_name ?? ''))
+                    : (($comp->trade_name ?? null) ?: ($comp->legal_name ?? ''));
+                $v = $c->vehicle;
+                $vehicle = $v
+                    ? trim(($v->brand?->name ?? $v->brand_name ?? '').' '.($v->model?->model_name ?? $v->model?->name ?? $v->model_name ?? ''))
+                    : '';
+                $plate = $v?->registration_number ?? '';
+                $rows[] = [
+                    $c->contract_number,
+                    $c->contract_type,
+                    $c->status,
+                    $customerName ?: ($cust?->customer_code ?? ''),
+                    $vehicle,
+                    $plate,
+                    optional($c->start_date)->format('Y-m-d') ?? '',
+                    optional($c->end_date)->format('Y-m-d') ?? '',
+                    (float) ($c->base_amount ?? 0),
+                    (float) ($c->deposit_amount ?? 0),
+                    optional($c->signed_at)->format('Y-m-d H:i') ?? '',
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Contrats', [
+            'N° contrat',
+            'Type',
+            'Statut',
+            'Client',
+            'Véhicule',
+            'Immatriculation',
+            'Début',
+            'Fin',
+            'Montant base',
+            "Franchise d'assurance",
+            'Signé le',
+        ], $rows);
+
+        $filename = 'contrats-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }
 

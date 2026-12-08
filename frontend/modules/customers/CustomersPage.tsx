@@ -21,6 +21,7 @@ import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { CustomerForm } from '@/modules/customers/CustomerForm';
 import type { ScannedDocument } from '@/modules/customers/CustomerIdentityScanner';
 import { documentReaderApi } from '@/services/documentReaderApi';
+import { exportApi } from '@/services/exportApi';
 
 const kycTone: Record<KycStatus, 'success' | 'warning' | 'info' | 'danger' | 'default'> = {
   pending: 'warning',
@@ -166,16 +167,38 @@ export const CustomersPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900">Clients</h1>
         </div>
-        <button
-          type="button"
-          className="df-btn df-btn--primary"
-          onClick={() => {
-            setError(null);
-            setDrawerOpen(true);
-          }}
-        >
-          + Nouveau client
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="df-btn df-btn--ghost"
+            title="Exporter la liste filtrée au format Excel"
+            onClick={() =>
+              exportApi
+                .customers({
+                  search: search || undefined,
+                  type: filters.type ?? undefined,
+                  status: filters.status ?? undefined,
+                  risk_level: filters.risk_level ?? undefined,
+                  kyc_status: filters.kyc_status ?? undefined,
+                  branch_id: filters.branch_id ?? undefined,
+                  is_blacklisted: filters.is_blacklisted ?? undefined,
+                })
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            Exporter Excel
+          </button>
+          <button
+            type="button"
+            className="df-btn df-btn--primary"
+            onClick={() => {
+              setError(null);
+              setDrawerOpen(true);
+            }}
+          >
+            + Nouveau client
+          </button>
+        </div>
       </header>
 
       {/* Documents manquants — notification visible tant qu'il reste des

@@ -7,6 +7,7 @@ import { StatusBadge } from '@/modules/shared/components/StatusBadge';
 import { SearchFilterBar } from '@/modules/shared/components/SearchFilterBar';
 import { contractsApi } from '@/services/contractsApi';
 import { apiClient, endpoints } from '@/services/apiClient';
+import { exportApi } from '@/services/exportApi';
 
 /* ── French labels ─────────────────────────────────────────────────── */
 
@@ -201,12 +202,27 @@ export const ContractsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-black text-slate-900">Contrats</h1>
         </div>
-        <Link
-          to="/contracts/new"
-          className="inline-flex items-center justify-center rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-black text-white shadow-lg shadow-indigo-100"
-        >
-          + Nouveau contrat
-        </Link>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            title="Exporter la liste filtrée au format Excel"
+            onClick={() =>
+              exportApi.contracts({
+                type: filters.type || undefined,
+                status: showArchive ? 'cancelled' : filters.status || undefined,
+              })
+            }
+            className="inline-flex items-center justify-center rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            Exporter Excel
+          </button>
+          <Link
+            to="/contracts/new"
+            className="inline-flex items-center justify-center rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-black text-white shadow-lg shadow-indigo-100"
+          >
+            + Nouveau contrat
+          </Link>
+        </div>
       </div>
 
       {/* Onglets : contrats · archive (annulés) */}

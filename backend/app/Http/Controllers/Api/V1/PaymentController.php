@@ -586,4 +586,110 @@ class PaymentController extends Controller
             // L'historique rate ne doit pas casser l'enregistrement du paiement.
         }
     }
+
+    /** GET /v1/payments/export.xlsx — honors index() filters. */
+    public function export(Request $request)
+    {
+        $q = Payment::query()->with([
+            'customer.individualProfile',
+            'customer.companyProfile',
+            'contract.vehicle.brand',
+            'contract.vehicle.model',
+            'reservation.vehicle.brand',
+            'reservation.vehicle.model',
+        ]);
+
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($method = $request->query('payment_method')) {
+            $q->where('payment_method', $method);
+        }
+        if ($dir = $request->query('payment_direction')) {
+            $q->where('payment_direction', $dir);
+        }
+        if ($customer = $request->query('customer_id')) {
+            $q->where('customer_id', $customer);
+        }
+        if ($contract = $request->query('contract_id')) {
+            $q->where('contract_id', $contract);
+        }
+        if ($reservation = $request->query('reservation_id')) {
+            $q->where('reservation_id', $reservation);
+        }
+        if ($branch = $request->query('branch_id')) {
+            $q->where('branch_id', $branch);
+        }
+        if ($from = $request->query('from')) {
+            $q->whereDate('payment_date', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $q->whereDate('payment_date', '<=', $to);
+        }
+        if ($search = $request->query('search')) {
+            $q->where(function ($w) use ($search) {
+                $w->where('payment_number', 'like', "%{$search}%")
+                    ->orWhere('external_reference', 'like', "%{$search}%")
+                    ->orWhere('check_number', 'like', "%{$search}%");
+            });
+        }
+
+        $rows = [];
+        $q->orderByDesc('payment_date')->orderByDesc('created_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $p) {
+                $cust = $p->customer;
+                $ind = $cust?->individualProfile;
+                $comp = $cust?->companyProfile;
+                $customerName = $ind
+                    ? trim(($ind->first_name ?? '').' '.($ind->last_name ?? ''))
+                    : (($comp->trade_name ?? null) ?: ($comp->legal_name ?? ''));
+                $v = $p->contract?->vehicle ?? $p->reservation?->vehicle;
+                $vehicle = $v
+                    ? trim(($v->brand?->name ?? $v->brand_name ?? '').' '.($v->model?->model_name ?? $v->model?->name ?? $v->model_name ?? '')
+                        .($v->registration_number ? ' · '.$v->registration_number : ''))
+                    : '';
+                $rows[] = [
+                    $p->payment_number,
+                    $p->payment_direction ?? 'incoming',
+                    $p->payment_type ?? '',
+                    $p->payment_method ?? '',
+                    $p->status,
+                    $customerName ?: ($cust?->customer_code ?? ''),
+                    $vehicle,
+                    optional($p->contract)->contract_number ?? '',
+                    optional($p->payment_date)->format('Y-m-d') ?? '',
+                    (float) ($p->amount ?? 0),
+                    (float) ($p->amount_allocated ?? 0),
+                    (float) ($p->amount_unallocated ?? 0),
+                    $p->currency_code ?? 'MAD',
+                    $p->external_reference ?? '',
+                    $p->check_number ?? '',
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Paiements', [
+            'N° paiement',
+            'Sens',
+            'Type',
+            'Mode',
+            'Statut',
+            'Client',
+            'Véhicule',
+            'Contrat',
+            'Date',
+            'Montant',
+            'Alloué',
+            'Non alloué',
+            'Devise',
+            'Référence',
+            'N° chèque',
+        ], $rows);
+
+        $filename = 'paiements-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }

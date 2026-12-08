@@ -21,6 +21,7 @@ import { StatusBadge } from '@/modules/shared/components/StatusBadge';
 import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 import { DateField } from '@/modules/shared/components/DateField';
+import { exportApi } from '@/services/exportApi';
 
 export const InvoicesPage: React.FC = () => {
   const qc = useQueryClient();
@@ -54,16 +55,39 @@ export const InvoicesPage: React.FC = () => {
           <Link to="/finance" className="text-xs font-bold text-indigo-600">← Finance</Link>
           <h1 className="text-2xl font-black text-slate-900">Factures</h1>
         </div>
-        <button
-          type="button"
-          className="df-btn df-btn--primary"
-          onClick={() => {
-            setError(null);
-            setCreateOpen(true);
-          }}
-        >
-          + Nouvelle facture
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="df-btn df-btn--ghost"
+            title="Exporter la liste filtrée au format Excel"
+            onClick={() =>
+              exportApi
+                .invoices({
+                  search: search || undefined,
+                  status: filters.status ?? undefined,
+                  invoice_type: filters.invoice_type ?? undefined,
+                  from: filters.from ?? undefined,
+                  to: filters.to ?? undefined,
+                  branch_id: filters.branch_id ?? undefined,
+                  customer_id: filters.customer_id ?? undefined,
+                  contract_id: filters.contract_id ?? undefined,
+                })
+                .catch((e) => setError(e instanceof Error ? e.message : String(e)))
+            }
+          >
+            Exporter Excel
+          </button>
+          <button
+            type="button"
+            className="df-btn df-btn--primary"
+            onClick={() => {
+              setError(null);
+              setCreateOpen(true);
+            }}
+          >
+            + Nouvelle facture
+          </button>
+        </div>
       </header>
 
       <div className="df-card">

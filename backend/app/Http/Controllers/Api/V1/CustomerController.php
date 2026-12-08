@@ -370,4 +370,80 @@ class CustomerController extends Controller
 
         return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
+
+    /** GET /v1/customers/export.xlsx — honors the same filters as index(). */
+    public function export(Request $request)
+    {
+        $q = Customer::query()->with(['individualProfile', 'companyProfile', 'latestKycCase']);
+
+        if ($s = $request->query('search')) {
+            $q->where(function ($w) use ($s) {
+                $w->where('customer_code', 'like', "%{$s}%")
+                    ->orWhereHas('individualProfile', fn ($p) => $p->where('first_name', 'like', "%{$s}%")->orWhere('last_name', 'like', "%{$s}%")->orWhere('national_id_number', 'like', "%{$s}%"))
+                    ->orWhereHas('companyProfile', fn ($p) => $p->where('legal_name', 'like', "%{$s}%")->orWhere('trade_name', 'like', "%{$s}%")->orWhere('ice', 'like', "%{$s}%"));
+            });
+        }
+        if ($t = $request->query('type')) {
+            $q->where('customer_type', $t);
+        }
+        if ($st = $request->query('status')) {
+            $q->where('status', $st);
+        }
+        if ($rl = $request->query('risk_level')) {
+            $q->where('risk_level', $rl);
+        }
+        if ($request->has('is_blacklisted')) {
+            $q->where('is_blacklisted', filter_var($request->query('is_blacklisted'), FILTER_VALIDATE_BOOLEAN));
+        }
+        if ($kyc = $request->query('kyc_status')) {
+            $q->whereHas('latestKycCase', fn ($k) => $k->where('kyc_status', $kyc));
+        }
+        if ($b = $request->query('branch_id')) {
+            $q->where('branch_id', $b);
+        }
+
+        $rows = [];
+        $q->orderByDesc('created_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $c) {
+                $ind = $c->individualProfile;
+                $comp = $c->companyProfile;
+                $name = $ind
+                    ? trim(($ind->first_name ?? '').' '.($ind->last_name ?? ''))
+                    : (($comp->trade_name ?? null) ?: ($comp->legal_name ?? ''));
+                $cin = $ind->national_id_number ?? '';
+                $ice = $comp->ice ?? '';
+                $rows[] = [
+                    $c->customer_code,
+                    $name,
+                    $c->customer_type === 'individual' ? 'Particulier' : 'Entreprise',
+                    $cin,
+                    $ice,
+                    $c->status,
+                    $c->risk_level ?? '',
+                    $c->is_blacklisted ? 'Oui' : 'Non',
+                    optional($c->latestKycCase)->kyc_status ?? '',
+                    optional($c->created_at)->format('Y-m-d H:i'),
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Clients', [
+            'Code',
+            'Nom',
+            'Type',
+            'CIN',
+            'ICE',
+            'Statut',
+            'Risque',
+            'Blacklist',
+            'KYC',
+            'Créé le',
+        ], $rows);
+
+        $filename = 'clients-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }

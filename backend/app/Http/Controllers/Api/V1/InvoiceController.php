@@ -421,4 +421,86 @@ class InvoiceController extends Controller
 
         return $prefix . str_pad((string) $seq, $padding, '0', STR_PAD_LEFT);
     }
+
+    /** GET /v1/invoices/export.xlsx — honors index() filters. */
+    public function export(Request $request)
+    {
+        $q = Invoice::query()->with(['customer.individualProfile', 'customer.companyProfile', 'contract']);
+
+        if ($status = $request->query('status')) {
+            $q->where('status', $status);
+        }
+        if ($customer = $request->query('customer_id')) {
+            $q->where('customer_id', $customer);
+        }
+        if ($contract = $request->query('contract_id')) {
+            $q->where('contract_id', $contract);
+        }
+        if ($branch = $request->query('branch_id')) {
+            $q->where('branch_id', $branch);
+        }
+        if ($type = $request->query('invoice_type')) {
+            $q->where('invoice_type', $type);
+        }
+        if ($from = $request->query('from')) {
+            $q->whereDate('issue_date', '>=', $from);
+        }
+        if ($to = $request->query('to')) {
+            $q->whereDate('issue_date', '<=', $to);
+        }
+        if ($search = $request->query('search')) {
+            $q->where(function ($w) use ($search) {
+                $w->where('invoice_number', 'like', "%{$search}%")
+                    ->orWhereHas('customer', function ($cw) use ($search) {
+                        $cw->where('full_name', 'like', "%{$search}%")
+                            ->orWhere('customer_code', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $rows = [];
+        $q->orderByDesc('issue_date')->orderByDesc('created_at')->limit(10000)->chunk(500, function ($chunk) use (&$rows) {
+            foreach ($chunk as $i) {
+                $cust = $i->customer;
+                $ind = $cust?->individualProfile;
+                $comp = $cust?->companyProfile;
+                $customerName = $ind
+                    ? trim(($ind->first_name ?? '').' '.($ind->last_name ?? ''))
+                    : (($comp->trade_name ?? null) ?: ($comp->legal_name ?? ''));
+                $rows[] = [
+                    $i->invoice_number,
+                    $i->invoice_type ?? '',
+                    $i->status,
+                    $customerName ?: ($cust?->customer_code ?? ''),
+                    optional($i->contract)->contract_number ?? '',
+                    optional($i->issue_date)->format('Y-m-d') ?? '',
+                    optional($i->due_date)->format('Y-m-d') ?? '',
+                    (float) ($i->subtotal_amount ?? 0),
+                    (float) ($i->total_amount ?? 0),
+                    (float) ($i->amount_paid ?? 0),
+                    (float) ($i->amount_due ?? 0),
+                ];
+            }
+        });
+
+        $path = \App\Services\SimpleXlsxWriter::make('Factures', [
+            'N° facture',
+            'Type',
+            'Statut',
+            'Client',
+            'Contrat',
+            'Date émission',
+            'Échéance',
+            'Sous-total',
+            'Total TTC',
+            'Payé',
+            'Restant dû',
+        ], $rows);
+
+        $filename = 'factures-'.now()->format('Ymd-His').'.xlsx';
+
+        return response()->download($path, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ])->deleteFileAfterSend(true);
+    }
 }
