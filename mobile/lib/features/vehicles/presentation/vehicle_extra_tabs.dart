@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/widgets/module_scaffold.dart';
+import '../../sinistres/presentation/sinistre_capture_screen.dart';
+import '../../sinistres/presentation/sinistre_detail_screen.dart';
 
 /// Lecture-only shim que les onglets Réparations / Accidents / Historique /
 /// Coûts / Assurance (polices) / Visite technique (contrôles) / Audit du
@@ -262,20 +264,56 @@ class RepairsTab extends ConsumerWidget {
 }
 
 class AccidentsTab extends ConsumerWidget {
-  const AccidentsTab({super.key, required this.vehicleId});
+  const AccidentsTab({super.key, required this.vehicleId, this.vehicleRegistration});
   final String vehicleId;
+  final String? vehicleRegistration;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(vehicleAccidentsProvider(vehicleId));
-    return _ListTab(
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        child: Row(children: [
+          Expanded(
+            child: FilledButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => SinistreCaptureScreen(
+                    vehicleId: vehicleId,
+                    vehicleRegistration: vehicleRegistration,
+                  ),
+                ));
+                // The capture screen replaces itself with the detail view;
+                // when we come back here, refresh the accidents list.
+                ref.invalidate(vehicleAccidentsProvider(vehicleId));
+              },
+              icon: const Icon(Icons.car_crash_outlined),
+              label: const Text('Déclarer un sinistre'),
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+            ),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: _ListTab(
       icon: Icons.car_crash_outlined,
       emptyMessage: 'Aucun accident déclaré.',
       async: async,
       itemBuilder: (a) {
         final severity = a['severity']?.toString() ?? 'minor';
         final status = a['status']?.toString() ?? 'declared';
-        return ModuleCard(
+        final id = a['id']?.toString();
+        return InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: id == null
+              ? null
+              : () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => SinistreDetailScreen(id: id),
+                  )).then((_) {
+                    ref.invalidate(vehicleAccidentsProvider(vehicleId));
+                  }),
+          child: ModuleCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -349,9 +387,12 @@ class AccidentsTab extends ConsumerWidget {
                   value: _mad(_asNum(a['finalCost'] ?? a['final_cost']))),
             ],
           ),
+        ),
         );
       },
-    );
+        ),
+      ),
+    ]);
   }
 }
 

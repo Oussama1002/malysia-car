@@ -123,7 +123,10 @@ class _VehicleDetailScreenState extends ConsumerState<VehicleDetailScreen>
                         }),
                       ),
                       RepairsTab(vehicleId: widget.id),
-                      AccidentsTab(vehicleId: widget.id),
+                      AccidentsTab(
+                        vehicleId: widget.id,
+                        vehicleRegistration: detail.vehicle.registration,
+                      ),
                       Column(
                         children: [
                           _InsuranceTab(v: detail.vehicle),
