@@ -167,19 +167,27 @@ class GeneratedDocumentController extends Controller
             '',
         );
 
+        // Facture de recouvrement sinistre : destinataire = tiers responsable,
+        // pas de client → gabarit dédié.
+        $isRecovery = $invoice->invoice_kind === 'recovery_third_party';
+        $title = ($isRecovery ? 'Facture de recouvrement ' : 'Facture ').($invoice->invoice_number ?? $invoice->id);
+
         $doc = $this->pdf->render(
-            view: 'pdf.invoice',
+            view: $isRecovery ? 'pdf.recovery_invoice' : 'pdf.invoice',
             data: [
                 'invoice' => $invoice,
                 'customer' => $invoice->customer,
                 'lines' => $invoice->lines,
+                'accident' => $isRecovery && $invoice->accident_id
+                    ? \App\Models\VehicleAccident::with('vehicle')->find($invoice->accident_id)
+                    : null,
                 'company' => null,
                 'legalFooter' => $legalFooter,
-                'title' => 'Facture '.($invoice->invoice_number ?? $invoice->id),
-                'documentRef' => 'INV-'.($invoice->invoice_number ?? substr($invoice->id, 0, 8)),
+                'title' => $title,
+                'documentRef' => ($isRecovery ? 'REC-' : 'INV-').($invoice->invoice_number ?? substr($invoice->id, 0, 8)),
             ],
             documentType: 'invoice',
-            title: 'Facture '.($invoice->invoice_number ?? $invoice->id),
+            title: $title,
             entity: $invoice,
             user: $request->user(),
         );

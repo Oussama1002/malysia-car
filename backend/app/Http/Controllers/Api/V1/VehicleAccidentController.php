@@ -484,6 +484,44 @@ class VehicleAccidentController extends Controller
         ], null, null, 201);
     }
 
+    /** POST /v1/accidents/{accident}/third-party-recovery */
+    public function recordThirdPartyRecovery(Request $request, VehicleAccident $accident): JsonResponse
+    {
+        $data = $request->validate([
+            'amount_mad'     => ['required', 'numeric', 'min:0.01'],
+            'received_on'    => ['required', 'date'],
+            'payment_method' => ['required', 'in:cash,bank_transfer,check,card,compensation,wallet'],
+            'invoice_id'     => ['nullable', 'uuid'],
+            'reference'      => ['nullable', 'string', 'max:160'],
+            'note'           => ['nullable', 'string', 'max:500'],
+        ]);
+
+        try {
+            $payment = $this->finance->recordThirdPartyRecovery(
+                $accident,
+                (float) $data['amount_mad'],
+                $data['received_on'],
+                $data['payment_method'],
+                $request->user(),
+                $data['invoice_id'] ?? null,
+                $data['reference'] ?? null,
+                $data['note'] ?? null,
+            );
+        } catch (RuntimeException $e) {
+            return ApiResponse::error($e->getMessage(), 422);
+        }
+
+        return ApiResponse::success([
+            'payment' => [
+                'id'            => $payment->id,
+                'paymentNumber' => $payment->payment_number,
+                'amount'        => (float) $payment->amount,
+                'paymentDate'   => $payment->payment_date?->toDateString(),
+            ],
+            'summary' => $this->finance->summary($accident->fresh()),
+        ], null, null, 201);
+    }
+
     /** POST /v1/accidents/{accident}/third-party-invoice */
     public function generateRecoveryInvoice(Request $request, VehicleAccident $accident): JsonResponse
     {

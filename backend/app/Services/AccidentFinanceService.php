@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Payment;
+use App\Models\PaymentAllocation;
 use App\Models\User;
 use App\Models\VehicleAccident;
 use App\Support\CompanyDefaults;
@@ -19,20 +20,34 @@ use RuntimeException;
  *  - retenue d'une franchise sur la caution client (payment_type=caution → deductible_withholding)
  *  - encaissement d'une indemnité assureur (payment_type=insurer_reimbursement)
  *  - génération d'une facture de recouvrement au tiers (invoice_kind=recovery_third_party)
+ *  - encaissement du règlement du tiers sur cette facture (payment_type=third_party_recovery)
  *
- * Chaque méthode est transactionnelle et appelle AuditLogger::financialAction.
- * Auto-clôture : dès que deductible_withheld + reimbursement_received ≥ final_cost
- * et que l'accident est en invoiced_insurer, on bascule en closed.
+ * Chaque méthode est transactionnelle, verrouille l'accident et appelle
+ * AuditLogger::financialAction. Auto-clôture : dès que franchise + indemnité
+ * + recouvrement tiers (HT) ≥ final_cost et que l'accident est en
+ * invoiced_insurer, on bascule en closed.
  */
 class AccidentFinanceService
 {
     public function __construct(private readonly AccidentService $accidents) {}
 
+    /** Statuts d'un Payment qui ne représentent plus de l'argent détenu. */
+    private const DEAD_STATUSES = ['reversed', 'refunded', 'cancelled'];
+
     /**
-     * Retient tout ou partie d'une caution client comme franchise sinistre.
-     * Crée un nouveau Payment de type `deductible_withholding` et incrémente
-     * `deductible_withheld_mad` sur l'accident. Ne touche pas au Payment
-     * caution d'origine : la relation se lit par accident_id + contract_id.
+     * Retient tout ou partie de la caution client comme franchise sinistre.
+     * Crée un Payment `deductible_withholding` et incrémente
+     * `deductible_withheld_mad` sur l'accident.
+     *
+     * La caution est un pot au niveau du contrat : disponible = cautions
+     * encaissées − franchises déjà retenues (tous sinistres du contrat
+     * confondus). Les lignes caution sont verrouillées pour que deux
+     * retenues simultanées ne dépassent pas le pot.
+     *
+     * Déviation spec §5.1.3 : on ne crée pas de remboursement automatique
+     * du reliquat — l'argent n'a pas bougé tant que l'agent ne l'a pas
+     * rendu. Le reliquat est exposé (summary.cautionAvailable) et restitué
+     * par le flux habituel au retour du véhicule.
      */
     public function withholdDeductible(
         VehicleAccident $accident,
@@ -49,18 +64,33 @@ class AccidentFinanceService
         }
 
         return DB::transaction(function () use ($accident, $amount, $user, $note, $sourcePaymentId) {
-            $caution = Payment::query()
+            $accident = $this->lockAccident($accident);
+
+            $cautions = Payment::query()
                 ->where('contract_id', $accident->contract_id)
                 ->where('payment_type', 'caution')
-                ->where('status', '!=', 'reversed')
+                ->whereNotIn('status', self::DEAD_STATUSES)
                 ->orderByDesc('payment_date')
-                ->first();
+                ->lockForUpdate()
+                ->get();
 
-            if (! $caution) {
+            if ($cautions->isEmpty()) {
                 throw new RuntimeException("Aucune caution encaissée n'est disponible sur le contrat pour retenir une franchise.");
             }
-            if ((float) $caution->amount < $amount) {
-                throw new RuntimeException("Le montant de la franchise retenue dépasse la caution disponible ({$caution->amount}).");
+
+            $caution = $sourcePaymentId
+                ? $cautions->firstWhere('id', $sourcePaymentId)
+                : $cautions->first();
+            if (! $caution) {
+                throw new RuntimeException('La caution indiquée n\'appartient pas au contrat de ce sinistre ou n\'est plus active.');
+            }
+
+            $available = $this->cautionPool($accident->contract_id)['available'];
+            if ($amount > $available + 0.001) {
+                throw new RuntimeException(sprintf(
+                    'Le montant de la franchise retenue dépasse la caution encore disponible (%s MAD).',
+                    number_format($available, 2, ',', ' '),
+                ));
             }
 
             $payment = Payment::create([
@@ -83,7 +113,8 @@ class AccidentFinanceService
                 'payment_date'       => now()->toDateString(),
                 'received_by_user_id' => $user?->getKey(),
                 'notes'              => $note,
-                'external_reference' => $sourcePaymentId,
+                // Caution d'origine, pour retrouver d'où vient la retenue.
+                'external_reference' => $caution->id,
             ]);
 
             $accident->increment('deductible_withheld_mad', $amount);
@@ -96,6 +127,7 @@ class AccidentFinanceService
                     'accident_id' => $accident->id,
                     'amount'      => $amount,
                     'source_caution_payment_id' => $caution->id,
+                    'caution_available_before'  => $available,
                     'note'        => $note,
                 ],
                 label: 'Franchise retenue sur caution',
@@ -126,6 +158,7 @@ class AccidentFinanceService
         }
 
         return DB::transaction(function () use ($accident, $amount, $receivedOn, $paymentMethod, $user, $reference, $note) {
+            $accident = $this->lockAccident($accident);
             $companyId = $user?->company_id ?? $accident->vehicle?->company_id;
 
             $payment = Payment::create([
@@ -278,6 +311,111 @@ class AccidentFinanceService
     }
 
     /**
+     * Enregistre un règlement du tiers responsable (ou de son assureur) sur
+     * la facture de recouvrement. Crée un Payment `third_party_recovery`
+     * affecté à la facture, ce qui met à jour son reste dû et son statut.
+     *
+     * Sans facture de recouvrement émise, le règlement est refusé : c'est
+     * elle qui porte le montant dû et le nom du tiers.
+     */
+    public function recordThirdPartyRecovery(
+        VehicleAccident $accident,
+        float $amount,
+        string $receivedOn,
+        string $paymentMethod,
+        ?User $user,
+        ?string $invoiceId = null,
+        ?string $reference = null,
+        ?string $note = null,
+    ): Payment {
+        if ($amount <= 0) {
+            throw new RuntimeException('Le montant du recouvrement doit être supérieur à zéro.');
+        }
+
+        return DB::transaction(function () use ($accident, $amount, $receivedOn, $paymentMethod, $user, $invoiceId, $reference, $note) {
+            $accident = $this->lockAccident($accident);
+
+            $invoice = Invoice::query()
+                ->where('accident_id', $accident->id)
+                ->where('invoice_kind', 'recovery_third_party')
+                ->whereNotIn('status', ['cancelled', 'draft'])
+                ->when($invoiceId, fn ($q) => $q->whereKey($invoiceId))
+                ->orderByDesc('issue_date')
+                ->lockForUpdate()
+                ->first();
+
+            if (! $invoice) {
+                throw new RuntimeException($invoiceId
+                    ? 'Cette facture de recouvrement n\'appartient pas à ce sinistre ou a été annulée.'
+                    : 'Générez d\'abord la facture de recouvrement au tiers avant d\'enregistrer son règlement.');
+            }
+
+            $due = (float) $invoice->amount_due;
+            if ($amount > $due + 0.001) {
+                throw new RuntimeException(sprintf(
+                    'Le montant dépasse le reste dû sur la facture %s (%s MAD).',
+                    $invoice->invoice_number,
+                    number_format($due, 2, ',', ' '),
+                ));
+            }
+
+            $companyId = $invoice->company_id ?? $user?->company_id;
+
+            $payment = Payment::create([
+                'id'                 => (string) Str::uuid(),
+                'company_id'         => $companyId,
+                'branch_id'          => $invoice->branch_id ?? $user?->branch_id,
+                'payment_number'     => $this->nextPaymentNumber($companyId),
+                'customer_id'        => null,
+                'contract_id'        => $accident->contract_id,
+                'reservation_id'     => null,
+                'accident_id'        => $accident->id,
+                'payment_method'     => $paymentMethod,
+                'payment_type'       => 'third_party_recovery',
+                'payment_direction'  => 'incoming',
+                'amount'             => $amount,
+                'currency_code'      => $invoice->currency_code ?? 'MAD',
+                'amount_allocated'   => $amount,
+                'amount_unallocated' => 0,
+                'status'             => 'received',
+                'payment_date'       => $receivedOn,
+                'external_reference' => $reference,
+                'received_by_user_id' => $user?->getKey(),
+                'notes'              => $note,
+            ]);
+
+            PaymentAllocation::create([
+                'id'                   => (string) Str::uuid(),
+                'payment_id'           => $payment->id,
+                'invoice_id'           => $invoice->id,
+                'amount_allocated'     => $amount,
+                'allocated_at'         => now(),
+                'allocated_by_user_id' => $user?->getKey(),
+                'notes'                => 'Recouvrement sinistre',
+            ]);
+            $invoice->refreshPaymentStatus();
+
+            AuditLogger::financialAction(
+                action: 'third_party_recovery',
+                subject: $payment,
+                user: $user,
+                after: [
+                    'accident_id' => $accident->id,
+                    'invoice_id'  => $invoice->id,
+                    'amount'      => $amount,
+                    'received_on' => $receivedOn,
+                    'reference'   => $reference,
+                ],
+                label: 'Recouvrement tiers encaissé',
+            );
+
+            $this->maybeAutoClose($accident, $user);
+
+            return $payment->fresh();
+        });
+    }
+
+    /**
      * Retourne le résumé financier du sinistre (lecture pure, pas d'audit).
      *
      * @return array<string, float>
@@ -289,23 +427,86 @@ class AccidentFinanceService
         $deductible = (float) $accident->deductible_withheld_mad;
         $reimbursement = (float) $accident->reimbursement_received_mad;
 
-        $recoveryPaid = (float) Payment::query()
-            ->where('accident_id', $accident->id)
-            ->where('payment_type', 'third_party_recovery')
-            ->where('status', '!=', 'reversed')
-            ->sum('amount');
+        [$recoveryPaid, $recoveryPaidHt] = $this->thirdPartyRecovered($accident);
 
-        $netCost = $final - $deductible - $reimbursement - $recoveryPaid;
+        // Le recouvrement est encaissé TTC, mais la TVA collectée n'est pas
+        // à l'agence : seule la part HT vient réduire le coût du sinistre.
+        $netCost = round($final - $deductible - $reimbursement - $recoveryPaidHt, 2);
+
+        $pool = $accident->contract_id
+            ? $this->cautionPool($accident->contract_id)
+            : ['held' => 0.0, 'withheld' => 0.0, 'available' => 0.0];
 
         return [
-            'estimated'              => $estimated,
-            'final'                  => $final,
-            'deductibleWithheld'     => $deductible,
-            'reimbursementReceived'  => $reimbursement,
-            'thirdPartyRecoveryPaid' => $recoveryPaid,
-            'netCost'                => $netCost,
-            'openBalance'            => max(0.0, $netCost),
+            'estimated'                => $estimated,
+            'final'                    => $final,
+            'deductibleWithheld'       => $deductible,
+            'reimbursementReceived'    => $reimbursement,
+            'thirdPartyRecoveryPaid'   => $recoveryPaid,
+            'thirdPartyRecoveryPaidHt' => $recoveryPaidHt,
+            'netCost'                  => $netCost,
+            'openBalance'              => max(0.0, $netCost),
+            // Caution du contrat : encaissée / retenue (tous sinistres) / restante.
+            'cautionHeld'              => $pool['held'],
+            'cautionWithheld'          => $pool['withheld'],
+            'cautionAvailable'         => $pool['available'],
         ];
+    }
+
+    /**
+     * @return array{held: float, withheld: float, available: float}
+     */
+    private function cautionPool(string $contractId): array
+    {
+        $sum = fn (string $type) => (float) Payment::query()
+            ->where('contract_id', $contractId)
+            ->where('payment_type', $type)
+            ->whereNotIn('status', self::DEAD_STATUSES)
+            ->sum('amount');
+
+        $held = $sum('caution');
+        $withheld = $sum('deductible_withholding');
+
+        return [
+            'held'      => round($held, 2),
+            'withheld'  => round($withheld, 2),
+            'available' => round(max(0.0, $held - $withheld), 2),
+        ];
+    }
+
+    /**
+     * Montant recouvré auprès du tiers : [TTC encaissé, part HT].
+     * La part HT suit le ratio HT/TTC de la facture de recouvrement réglée.
+     *
+     * @return array{0: float, 1: float}
+     */
+    private function thirdPartyRecovered(VehicleAccident $accident): array
+    {
+        $payments = Payment::query()
+            ->where('accident_id', $accident->id)
+            ->where('payment_type', 'third_party_recovery')
+            ->whereNotIn('status', self::DEAD_STATUSES)
+            ->with('allocations.invoice')
+            ->get();
+
+        $ttc = 0.0;
+        $ht = 0.0;
+        foreach ($payments as $p) {
+            $amount = (float) $p->amount;
+            $ttc += $amount;
+            $invoice = $p->allocations->first()?->invoice;
+            $total = (float) ($invoice?->total_amount ?? 0);
+            $ratio = $total > 0 ? ((float) $invoice->subtotal_amount / $total) : 1.0;
+            $ht += $amount * $ratio;
+        }
+
+        return [round($ttc, 2), round($ht, 2)];
+    }
+
+    /** Recharge l'accident verrouillé : sérialise les écritures finance concurrentes. */
+    private function lockAccident(VehicleAccident $accident): VehicleAccident
+    {
+        return VehicleAccident::query()->whereKey($accident->getKey())->lockForUpdate()->firstOrFail();
     }
 
     private function maybeAutoClose(VehicleAccident $accident, ?User $user): void
@@ -318,8 +519,8 @@ class AccidentFinanceService
         if ($final <= 0) {
             return;
         }
-        $covered = (float) $accident->deductible_withheld_mad + (float) $accident->reimbursement_received_mad;
-        if ($covered + 0.01 >= $final) {
+        // Couverture = franchise + indemnité + recouvrement tiers (HT).
+        if ($this->summary($accident)['netCost'] <= 0.01) {
             try {
                 $this->accidents->transition(
                     $accident,

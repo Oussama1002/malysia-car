@@ -15,6 +15,16 @@ class Payment extends Model
 
     protected $table = 'payments';
 
+    /**
+     * Flux financiers d'un sinistre (AccidentFinanceService). Aucun ne règle
+     * la location : ils ne comptent ni dans « Payé location » ni dans le
+     * solde client, comme la caution.
+     */
+    public const SINISTRE_TYPES = ['deductible_withholding', 'insurer_reimbursement', 'third_party_recovery'];
+
+    /** Types exclus des totaux « loyer payé » : la caution + les flux sinistre. */
+    public const NON_RENT_TYPES = ['caution', ...self::SINISTRE_TYPES];
+
     protected $fillable = [
         'id',
         'company_id',

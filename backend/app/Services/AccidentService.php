@@ -159,13 +159,18 @@ class AccidentService
                     'closed'                 => 'closed',
                     default                  => 'declared',
                 };
+                // Ne pas écraser les montants à null à chaque transition :
+                // reimbursed_amount est cumulé par AccidentFinanceService.
+                $claimPatch = ['status' => $claimStatus];
+                if (array_key_exists('final_cost', $data)) {
+                    $claimPatch['approved_amount'] = $data['final_cost'];
+                }
+                if ($newStatus === 'closed') {
+                    $claimPatch['reimbursed_amount'] = (float) $accident->reimbursement_received_mad;
+                }
                 InsuranceClaim::query()
                     ->where('claim_number', $accident->insurance_claim_number)
-                    ->update([
-                        'status'           => $claimStatus,
-                        'approved_amount'  => $data['final_cost'] ?? null,
-                        'reimbursed_amount' => $newStatus === 'closed' ? ($data['final_cost'] ?? null) : null,
-                    ]);
+                    ->update($claimPatch);
             }
 
             $this->logHistory($accident, $current, $newStatus, $user, $data['note'] ?? null);
@@ -277,6 +282,30 @@ class AccidentService
             }
             if (! $accident->insurance_claim_number) {
                 throw new RuntimeException("Numéro de dossier assureur requis pour facturer l'assureur.");
+            }
+        }
+
+        if ($newStatus === 'closed') {
+            $thirdPartyLiable = in_array($accident->responsible_party, ['third_party', 'insurance'], true);
+
+            // Spec §1 : un sinistre au tiers / à l'assureur se clôt depuis
+            // « Facturé assureur », pas directement depuis « Réparé ».
+            if ($accident->status === 'repaired' && $thirdPartyLiable) {
+                throw new RuntimeException("Sinistre à la charge du tiers ou de l'assureur : passez d'abord par « Facturé assureur ».");
+            }
+
+            // Spec §1 : invoiced_insurer → closed exige une indemnité ou un
+            // recouvrement enregistré, sauf refus explicite de l'assureur.
+            if ($accident->status === 'invoiced_insurer' && $accident->insurer_decision !== 'rejected') {
+                $inflow = (float) $accident->reimbursement_received_mad
+                    + (float) \App\Models\Payment::query()
+                        ->where('accident_id', $accident->id)
+                        ->where('payment_type', 'third_party_recovery')
+                        ->whereNotIn('status', ['reversed', 'refunded'])
+                        ->sum('amount');
+                if ($inflow <= 0) {
+                    throw new RuntimeException("Clôture impossible : aucune indemnité assureur ni recouvrement tiers enregistré. Saisissez-le dans l'onglet Finance, ou indiquez un refus de l'assureur.");
+                }
             }
         }
     }

@@ -1330,11 +1330,17 @@ class ReservationController extends Controller
         // bucket, not to Payé (location). If we lump it in with the rent, the
         // Solde restant drops artificially the moment the client hands over
         // the franchise. Split the sum so the UI can show each separately.
+        // Les flux sinistre (franchise retenue, indemnité, recouvrement) ne
+        // règlent pas la location non plus — même exclusion que la caution.
         $paidTotal = (float) $payments
-            ->filter(fn ($p) => (string) ($p->payment_type ?? '') !== 'caution')
+            ->filter(fn ($p) => ! in_array((string) ($p->payment_type ?? ''), Payment::NON_RENT_TYPES, true))
             ->sum('amount');
         $depositPaid = (float) $payments
             ->filter(fn ($p) => (string) ($p->payment_type ?? '') === 'caution')
+            ->sum('amount');
+        // Part de la franchise retenue sur un sinistre (AccidentFinanceService).
+        $depositWithheld = (float) $payments
+            ->filter(fn ($p) => (string) ($p->payment_type ?? '') === 'deductible_withholding')
             ->sum('amount');
 
         return [
@@ -1344,6 +1350,7 @@ class ReservationController extends Controller
             'paid' => $paidTotal,
             'deposit_amount' => $deposit,
             'deposit_paid' => $depositPaid,
+            'deposit_withheld' => $depositWithheld,
             'allowed_km' => $allowedKm,
             'daily_rate' => $dailyRate,
             'days' => $days,

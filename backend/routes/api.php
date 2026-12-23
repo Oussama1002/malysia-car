@@ -424,6 +424,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:accidents.finance');
         Route::post('accidents/{accident}/third-party-invoice', [VehicleAccidentController::class, 'generateRecoveryInvoice'])
             ->middleware('permission:accidents.finance');
+        Route::post('accidents/{accident}/third-party-recovery', [VehicleAccidentController::class, 'recordThirdPartyRecovery'])
+            ->middleware('permission:accidents.finance');
 
         // Vehicle full history & costs
         Route::get('vehicles/{vehicle}/history', [VehicleAccidentController::class, 'history'])
