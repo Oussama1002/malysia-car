@@ -29,7 +29,10 @@ use Illuminate\Support\Str;
  */
 class MobileOpsController extends Controller
 {
-    private const ACTIVE_STATUSES = ['pending', 'assigned', 'accepted', 'in_progress', 'arrived'];
+    // 'planned' is the missions.status default and what reservations without
+    // an agent and vehicle swaps create — leaving it out hid every unassigned
+    // mission from the GESTIONNAIRE_FLOTTE monitoring view.
+    private const ACTIVE_STATUSES = ['planned', 'pending', 'assigned', 'accepted', 'in_progress', 'arrived'];
 
     public function __construct(private NotificationService $notifications)
     {

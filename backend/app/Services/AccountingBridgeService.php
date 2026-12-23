@@ -553,22 +553,39 @@ class AccountingBridgeService
         $entry->save();
     }
 
+    /**
+     * The company's own journal of that type, else the shared one: the
+     * MoroccanAccountingJournalsSeeder creates journals with company_id NULL
+     * (codes are globally unique), so a strict company filter found nothing
+     * and every bridge call was skipped.
+     */
     private function resolveJournal(string $type, ?string $companyId = null): AccountingJournal
     {
         return AccountingJournal::query()
             ->where('journal_type', $type)
             ->where('is_active', true)
-            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
+            ->when($companyId, fn ($q) => $q
+                ->where(fn ($w) => $w->where('company_id', $companyId)->orWhereNull('company_id'))
+                ->orderByRaw('CASE WHEN company_id IS NULL THEN 1 ELSE 0 END'))
+            ->orderByDesc('is_default')
             ->firstOrFail();
     }
 
+    /**
+     * fiscal_periods has no company_id: the company lives on the fiscal year.
+     * Prefer the company's own year, else a shared one (company_id NULL).
+     */
     private function resolvePeriod(string $date, ?string $companyId = null): ?FiscalPeriod
     {
         return FiscalPeriod::query()
-            ->where('status', 'open')
-            ->when($companyId, fn ($q) => $q->where('company_id', $companyId))
-            ->whereDate('start_date', '<=', $date)
-            ->whereDate('end_date', '>=', $date)
+            ->select('fiscal_periods.*')
+            ->join('fiscal_years', 'fiscal_years.id', '=', 'fiscal_periods.fiscal_year_id')
+            ->where('fiscal_periods.status', 'open')
+            ->when($companyId, fn ($q) => $q
+                ->where(fn ($w) => $w->where('fiscal_years.company_id', $companyId)->orWhereNull('fiscal_years.company_id'))
+                ->orderByRaw('CASE WHEN fiscal_years.company_id IS NULL THEN 1 ELSE 0 END'))
+            ->whereDate('fiscal_periods.start_date', '<=', $date)
+            ->whereDate('fiscal_periods.end_date', '>=', $date)
             ->first();
     }
 
