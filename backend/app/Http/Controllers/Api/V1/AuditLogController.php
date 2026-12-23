@@ -129,15 +129,34 @@ class AuditLogController extends Controller
     }
 
     /**
-     * Map a short alias ("contract") to the FQCN(s) actually stored in `entity_type`.
-     * If the caller already passes a FQCN, return it as-is.
+     * Map an alias ("contract", "kyc") to every value `entity_type` may hold
+     * for it: the morph-map alias written since 2026-11-24 AND the legacy
+     * FQCN of rows that predate it.
      *
      * @return array<int, string>
      */
     private function resolveEntityType(string $alias): array
     {
+        $withAliases = function (array $classes): array {
+            $out = [];
+            foreach ($classes as $c) {
+                $out[] = $c;
+                $short = \Illuminate\Database\Eloquent\Relations\Relation::getMorphAlias($c);
+                if ($short !== $c) {
+                    $out[] = $short;
+                }
+            }
+
+            return array_values(array_unique($out));
+        };
+
         if (str_contains($alias, '\\')) {
-            return [$alias];
+            return $withAliases([$alias]);
+        }
+
+        // Already a morph-map alias ("customer_note", "vehicle_accident").
+        if ($morphed = \Illuminate\Database\Eloquent\Relations\Relation::getMorphedModel($alias)) {
+            return $withAliases([$morphed]);
         }
 
         $map = [
@@ -157,13 +176,13 @@ class AuditLogController extends Controller
 
         $key = strtolower($alias);
         if (isset($map[$key])) {
-            return array_filter($map[$key], fn ($c) => class_exists($c));
+            return $withAliases(array_values(array_filter($map[$key], fn ($c) => class_exists($c))));
         }
 
         // Fallback: try a guessed FQCN
         $studly = str_replace(' ', '', ucwords(str_replace('_', ' ', $alias)));
         $guessed = "App\\Models\\{$studly}";
 
-        return class_exists($guessed) ? [$guessed] : [$alias];
+        return class_exists($guessed) ? $withAliases([$guessed]) : [$alias];
     }
 }

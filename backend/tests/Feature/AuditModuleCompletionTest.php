@@ -114,7 +114,9 @@ class AuditModuleCompletionTest extends TestCase
         $this->assertTrue((bool) $log->legal_significance, 'blacklist_added must be flagged legal');
         $this->assertSame('customers', $log->module_name);
         $this->assertSame((string) $admin->id, (string) $log->user_id);
-        $this->assertEquals(['is_blacklisted' => false], $log->before_data);
+        // Blacklisting also suspends the client (07bb7e8), so the snapshot carries the status.
+        $this->assertEquals(['is_blacklisted' => false, 'status' => 'active'], $log->before_data);
+        $this->assertSame('suspended', $log->after_data['status'] ?? null);
         $this->assertSame('Fraud suspected', $log->after_data['reason'] ?? null);
         $this->assertSame('high', $log->after_data['severity'] ?? null);
     }
