@@ -279,6 +279,9 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:documents.upload');
         Route::post('cheque-ocr', [\App\Http\Controllers\Api\V1\ChequeOcrController::class, '__invoke'])
             ->middleware('permission:documents.upload');
+        // Le numéro saisi a-t-il déjà servi ? Interrogé pendant la saisie.
+        Route::get('cheques/check', [\App\Http\Controllers\Api\V1\ChequeLookupController::class, 'show'])
+            ->middleware('permission:payments.view');
         Route::post('document-reader/documents/{id}/extract', [DocumentReaderController::class, 'extract'])
             ->middleware('permission:documents.upload');
         Route::post('document-reader/documents/{id}/validate', [DocumentReaderController::class, 'validateDocument'])
@@ -286,6 +289,8 @@ Route::prefix('v1')->group(function () {
         Route::post('document-reader/documents/{id}/link', [DocumentReaderController::class, 'link'])
             ->middleware(['permission:documents.upload', 'role:ADMIN,DIRECTEUR,AGENT_COMMERCIAL']);
         Route::get('document-reader/documents/{id}/preview', [DocumentReaderController::class, 'preview'])
+            ->middleware('permission:documents.view');
+        Route::get('document-reader/documents/{id}/thumbnail', [DocumentReaderController::class, 'thumbnail'])
             ->middleware('permission:documents.view');
         Route::delete('document-reader/documents/{id}', [DocumentReaderController::class, 'destroy'])
             ->middleware('permission:documents.delete');
@@ -299,6 +304,19 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:vehicles.create');
         Route::post('vehicle-models', [VehicleBrandController::class, 'storeModel'])
             ->middleware('permission:vehicles.create');
+        // Catalogue marques & modèles : renommer, illustrer, supprimer.
+        Route::put('vehicle-brands/{id}', [VehicleBrandController::class, 'updateBrand'])
+            ->middleware('permission:vehicles.update');
+        Route::post('vehicle-brands/{id}/logo', [VehicleBrandController::class, 'uploadLogo'])
+            ->middleware('permission:vehicles.update');
+        Route::delete('vehicle-brands/{id}/logo', [VehicleBrandController::class, 'deleteLogo'])
+            ->middleware('permission:vehicles.update');
+        Route::delete('vehicle-brands/{id}', [VehicleBrandController::class, 'destroyBrand'])
+            ->middleware('permission:vehicles.delete');
+        Route::put('vehicle-models/{id}', [VehicleBrandController::class, 'updateModel'])
+            ->middleware('permission:vehicles.update');
+        Route::delete('vehicle-models/{id}', [VehicleBrandController::class, 'destroyModel'])
+            ->middleware('permission:vehicles.delete');
 
         // Franchise d'assurance par marque / modèle (lecture) : consommée par
         // le wizard de contrat pour pré-remplir la franchise et par l'écran
@@ -318,6 +336,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:vehicles.update');
         Route::patch('vehicles/{vehicle}', [VehicleController::class, 'update'])
             ->middleware('permission:vehicles.update');
+        Route::delete('vehicles/{vehicle}', [VehicleController::class, 'destroy'])
+            ->middleware('permission:vehicles.delete');
         Route::post('vehicles/{vehicle}/photo', [VehiclePhotoController::class, 'store'])
             ->middleware('permission:vehicles.upload_photo');
         Route::delete('vehicles/{vehicle}/photo', [VehiclePhotoController::class, 'destroy'])
@@ -553,6 +573,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:reservations.view');
         Route::get('reservations', [ReservationController::class, 'index'])
             ->middleware('permission:reservations.view');
+        Route::post('reservations/agent-availability', [ReservationController::class, 'agentAvailability'])
+            ->middleware('permission:reservations.create_mission');
         Route::get('reservations/{reservation}', [ReservationController::class, 'show'])
             ->middleware('permission:reservations.view');
         Route::post('reservations', [ReservationController::class, 'store'])
@@ -571,12 +593,23 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:reservations.confirm');
         Route::post('reservations/{reservation}/cancel', [ReservationController::class, 'cancel'])
             ->middleware('permission:reservations.cancel');
+        Route::post('reservations/{reservation}/change-status', [ReservationController::class, 'changeStatus'])
+            ->middleware('permission:reservations.cancel');
         Route::delete('reservations/{reservation}', [ReservationController::class, 'destroy'])
             ->middleware('permission:reservations.cancel');
         Route::post('reservations/{reservation}/create-mission', [ReservationController::class, 'createMission'])
             ->middleware('permission:reservations.create_mission');
         Route::post('reservations/{reservation}/handover-pickup', [ReservationController::class, 'handoverPickup'])
             ->middleware('permission:rentals.handover_pickup');
+        // Franchise d'assurance — a guarantee, never an encaissement.
+        Route::get('reservations/{reservation}/deposits', [\App\Http\Controllers\Api\V1\ContractDepositController::class, 'index'])
+            ->middleware('permission:rentals.handover_pickup');
+        Route::post('reservations/{reservation}/deposits', [\App\Http\Controllers\Api\V1\ContractDepositController::class, 'store'])
+            ->middleware('permission:rentals.handover_pickup');
+        Route::post('deposits/{deposit}/release', [\App\Http\Controllers\Api\V1\ContractDepositController::class, 'release'])
+            ->middleware('permission:rentals.handover_return');
+        Route::post('deposits/{deposit}/retain', [\App\Http\Controllers\Api\V1\ContractDepositController::class, 'retain'])
+            ->middleware('permission:rentals.handover_return');
         Route::post('reservations/{reservation}/request-extension', [ReservationController::class, 'requestExtension'])
             ->middleware('permission:rentals.extension');
         Route::post('reservations/{reservation}/handover-return', [ReservationController::class, 'handoverReturn'])
@@ -585,6 +618,10 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:rentals.damage_report');
         Route::post('reservations/{reservation}/close-billing', [ReservationController::class, 'closeBilling'])
             ->middleware('permission:rentals.close_billing');
+        // Idempotent: create-or-return an issued invoice for the reservation total
+        // (does not close the reservation) so the payment form has a facture.
+        Route::post('reservations/{reservation}/ensure-invoice', [ReservationController::class, 'ensureInvoice'])
+            ->middleware('permission:payments.create');
 
         // Reservation drivers CRUD
         Route::post('reservations/{reservation}/drivers', [ReservationController::class, 'storeDriver'])
@@ -702,6 +739,8 @@ Route::prefix('v1')->group(function () {
         Route::get('customers/export', [CustomerController::class, 'export'])
             ->middleware('permission:customers.view');
         Route::get('customers', [CustomerController::class, 'index'])
+            ->middleware('permission:customers.view');
+        Route::get('customers/lookup', [CustomerController::class, 'lookup'])
             ->middleware('permission:customers.view');
         Route::get('customers/{customer}', [CustomerController::class, 'show'])
             ->middleware('permission:customers.view');
@@ -842,6 +881,8 @@ Route::prefix('v1')->group(function () {
         Route::get('payments', [PaymentController::class, 'index'])
             ->middleware('permission:payments.view');
         Route::get('payments/{payment}', [PaymentController::class, 'show'])
+            ->middleware('permission:payments.view');
+        Route::get('payments/{payment}/receipt', [PaymentController::class, 'receipt'])
             ->middleware('permission:payments.view');
         Route::post('payments', [PaymentController::class, 'store'])
             ->middleware('permission:payments.create');

@@ -221,17 +221,14 @@ class RentalAvailabilityService
 
         // Only standalone field-ops missions block the calendar. Missions tied to a
         // reservation are already represented by the reservation overlap check above.
-        // Also exclude missions whose reservation has been cancelled.
+        // (That also drops missions of cancelled reservations.) The previous
+        // `orWhereHas(reservation not cancelled)` re-admitted every linked
+        // mission of a live reservation, contradicting this rule.
         $hasOverlappingMission = Mission::query()
             ->where('vehicle_id', $vehicleId)
             ->whereNotNull('scheduled_start_at')
             ->whereNotIn('status', ['completed', 'failed', 'cancelled'])
-            ->where(function ($q) {
-                $q->whereNull('reservation_id')
-                  ->orWhereHas('reservation', function ($rq) {
-                      $rq->whereNotIn('status', ['cancelled', 'closed']);
-                  });
-            })
+            ->whereNull('reservation_id')
             ->whereRaw(
                 'scheduled_start_at < ? AND COALESCE(scheduled_end_at, scheduled_start_at) > ?',
                 [$endAt, $startAt]

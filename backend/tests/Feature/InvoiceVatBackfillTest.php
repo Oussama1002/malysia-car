@@ -26,13 +26,9 @@ class InvoiceVatBackfillTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        DB::table('company_settings')->insert([
-            'id' => (string) Str::uuid(),
-            'company_id' => $this->companyId,
-            'payload' => json_encode(['invoicing' => ['default_tva_pct' => 20]]),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        // Settings are stored one row per group/key (the JSON `payload`
+        // column was dropped on 2026-12-02).
+        \App\Models\CompanySetting::setAll('invoicing', $this->companyId, ['default_tva_pct' => 20]);
     }
 
     private function makeInvoice(float $total): Invoice

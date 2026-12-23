@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\Contract;
+use App\Models\ContractDeposit;
 use App\Models\Invoice;
 use App\Models\InvoiceLine;
 use App\Models\Mission;
@@ -19,6 +20,7 @@ use App\Models\Vehicle;
 use App\Services\AuditLogger;
 use App\Services\AuditTrailPresenter;
 use App\Services\RentalAvailabilityService;
+use App\Services\ReservationInvoiceService;
 use App\Support\PaymentMethodNormalizer;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
@@ -560,8 +562,23 @@ class ReservationController extends Controller
             ->whereNotIn('status', ['cancelled', 'terminated'])
             ->first();
 
+        // Franchises d'assurance (contract_deposits). Sur une base dont les
+        // migrations sont en retard la table peut manquer : la fiche doit
+        // quand même s'ouvrir.
+        $deposits = collect();
+        try {
+            if (\Schema::hasTable('contract_deposits')) {
+                $deposits = ContractDeposit::query()
+                    ->where('reservation_id', $reservation->id)
+                    ->orderByDesc('collected_at')
+                    ->get();
+            }
+        } catch (\Throwable) {
+        }
+
         return ApiResponse::success([
             'reservation' => $reservation,
+            'deposits' => $deposits,
             'customer_name' => $customerName,
             'vehicle_name' => $vehicleName,
             'vehicle_registration' => $vehicle?->registration_number ?? null,
@@ -641,6 +658,33 @@ class ReservationController extends Controller
         return ApiResponse::success($m, null, null, 201);
     }
 
+    /** Is the agent free on that day? Missions already assigned (excluding this reservation). */
+    public function agentAvailability(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'agent_id' => ['required', 'uuid'],
+            'scheduled_at' => ['required', 'date'],
+            'exclude_reservation_id' => ['nullable', 'uuid'],
+        ]);
+
+        $date = Carbon::parse($data['scheduled_at']);
+        $conflicts = Mission::query()
+            ->where('assigned_user_id', $data['agent_id'])
+            ->whereNotIn('status', ['completed', 'failed', 'cancelled'])
+            ->whereDate('scheduled_start_at', $date->toDateString())
+            ->when($data['exclude_reservation_id'] ?? null, fn ($q, $rid) => $q->where('reservation_id', '!=', $rid))
+            ->with('reservation:id,reservation_number')
+            ->orderBy('scheduled_start_at')
+            ->get(['id', 'mission_type', 'status', 'scheduled_start_at', 'scheduled_end_at', 'reservation_id']);
+
+        return ApiResponse::success([
+            'agent_id' => $data['agent_id'],
+            'date' => $date->toDateString(),
+            'conflicts' => $conflicts,
+            'available' => $conflicts->isEmpty(),
+        ]);
+    }
+
     public function confirm(Request $request, Reservation $reservation): JsonResponse
     {
         DB::transaction(function () use ($request, $reservation): void {
@@ -691,6 +735,17 @@ class ReservationController extends Controller
                 AuditLogger::statusChanged($contract, $from, 'cancelled', $request->user(), $request, module: 'contracts');
             }
         });
+
+        return ApiResponse::success($reservation->fresh());
+    }
+
+    public function changeStatus(Request $request, Reservation $reservation): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', 'string', 'in:'.implode(',', self::FLOW)],
+        ]);
+
+        $this->transitionReservation($reservation, $data['status'], $request);
 
         return ApiResponse::success($reservation->fresh());
     }
@@ -824,6 +879,26 @@ class ReservationController extends Controller
             'signature' => ['nullable', 'string'],
             'contract_id' => ['nullable', 'uuid'],
         ]);
+
+        // The franchise is the agency's guarantee: no vehicle leaves without it.
+        $contract = Contract::query()
+            ->where('reservation_id', $reservation->id)
+            ->whereNotIn('status', ['cancelled', 'rejected', 'expired'])
+            ->orderByDesc('created_at')
+            ->first();
+        $franchiseDue = (float) ($contract->deposit_amount ?? 0);
+        if ($franchiseDue > 0) {
+            $held = ContractDeposit::query()
+                ->where('reservation_id', $reservation->id)
+                ->where('status', ContractDeposit::STATUS_HELD)
+                ->sum('amount');
+            if ((float) $held <= 0) {
+                return ApiResponse::error(
+                    'Franchise d\'assurance non encaissée ('.number_format($franchiseDue, 2, ',', ' ').' MAD). Enregistrez-la avant de remettre le véhicule.',
+                    422,
+                );
+            }
+        }
 
         $report = DB::transaction(function () use ($reservation, $data, $request) {
             $this->transitionReservation($reservation, 'handed_over', $request);
@@ -1084,6 +1159,17 @@ class ReservationController extends Controller
     }
 
     // ── Driver CRUD ──────────────────────────────────────────────────────
+
+    /**
+     * Idempotent: create-or-return an issued invoice for the reservation total
+     * (does not close the reservation) so the payment form has a facture.
+     */
+    public function ensureInvoice(Request $request, Reservation $reservation, ReservationInvoiceService $invoices): JsonResponse
+    {
+        $invoice = $invoices->ensure($reservation, $request->user()?->id);
+
+        return ApiResponse::success($invoice->fresh('lines'));
+    }
 
     public function storeDriver(Request $request, Reservation $reservation): JsonResponse
     {

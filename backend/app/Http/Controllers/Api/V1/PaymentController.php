@@ -145,6 +145,9 @@ class PaymentController extends Controller
             'check_number' => ['nullable', 'string', 'max:60'],
             'check_date' => ['nullable', 'date'],
             'check_bank' => ['nullable', 'string', 'max:160'],
+            // Scan du chèque déjà stocké par /v1/cheque-ocr : on le rattache au
+            // paiement comme preuve.
+            'cheque_document_id' => ['nullable', 'uuid'],
             'notes' => ['nullable', 'string'],
             'allocations' => ['nullable', 'array'],
             'allocations.*.invoice_id' => ['nullable', 'uuid'],
@@ -152,6 +155,40 @@ class PaymentController extends Controller
             'allocations.*.amount_allocated' => ['required_with:allocations', 'numeric', 'min:0'],
             'allocations.*.notes' => ['nullable', 'string'],
         ]);
+
+        // Idempotency sur rejouer d'un POST hors ligne — avant le contrôle
+        // chèque, sinon le rejeu se verrait refuser son propre chèque.
+        if (! empty($data['id'])) {
+            $existing = Payment::query()->find($data['id']);
+            if ($existing) {
+                return ApiResponse::success($existing->fresh()->toArray(), null, null, 200);
+            }
+        }
+
+        // Un même chèque ne peut être encaissé qu'une fois, quel que soit
+        // l'endroit où il est saisi : paiement client, paiement fournisseur ou
+        // franchise. Le contrat auquel ce paiement se rattache n'est pas un
+        // doublon : l'assistant écrit le même chèque sur contracts.cheque_number
+        // avant de poster le paiement qui l'encaisse.
+        if (in_array($data['payment_method'] ?? '', ['check', 'cheque'], true) && ! empty($data['check_number'])) {
+            $ownContractId = $data['contract_id'] ?? null;
+            if (! $ownContractId && ! empty($data['reservation_id'])) {
+                $ownContractId = Contract::query()
+                    ->where('reservation_id', $data['reservation_id'])
+                    ->whereNotIn('status', ['cancelled', 'rejected', 'expired'])
+                    ->orderByDesc('created_at')
+                    ->value('id');
+            }
+            $message = \App\Support\ChequeRegistry::duplicateMessage(
+                (string) $data['check_number'],
+                $data['check_bank'] ?? null,
+                $ownContractId ? 'contracts' : null,
+                $ownContractId ? (string) $ownContractId : null,
+            );
+            if ($message) {
+                return ApiResponse::error($message, 422, ['check_number' => [$message]]);
+            }
+        }
 
         // Garde encaissement partiel : certaines agences refusent qu'un
         // paiement de type « solde » soit inférieur au restant dû. Quand
@@ -194,14 +231,6 @@ class PaymentController extends Controller
             }
         }
 
-        // Idempotency sur rejouer d'un POST hors ligne.
-        if (! empty($data['id'])) {
-            $existing = Payment::query()->find($data['id']);
-            if ($existing) {
-                return ApiResponse::success($existing->fresh()->toArray(), null, null, 200);
-            }
-        }
-
         $payment = null;
         DB::transaction(function () use (&$payment, $data, $request) {
             $payment = Payment::create([
@@ -231,7 +260,20 @@ class PaymentController extends Controller
                 'received_by_user_id' => optional($request->user())->id,
             ]);
 
-            if (! empty($data['allocations'])) {
+            app(\App\Services\ScanEvidenceService::class)->attach(
+                $data['cheque_document_id'] ?? null,
+                'payment',
+                $payment->id,
+                $request->user(),
+                title: trim('Chèque '.($data['check_number'] ?? '')) ?: 'Preuve '.($payment->payment_number ?? ''),
+            );
+
+            // Une caution (Franchise d'assurance) n'est pas un encaissement :
+            // elle rejoint les franchises (contract_deposits, statut « held »)
+            // et ne s'impute sur aucune facture.
+            if (($data['payment_type'] ?? null) === 'caution') {
+                $this->recordFranchise($payment, $request);
+            } elseif (! empty($data['allocations'])) {
                 $this->allocatePayment($payment, $data['allocations'], optional($request->user())->id);
             }
 
@@ -283,6 +325,42 @@ class PaymentController extends Controller
         );
 
         return ApiResponse::success($payment->fresh(['allocations', 'customer']), null, null, 201);
+    }
+
+    /** GET /v1/payments/{payment}/receipt — download a payment receipt PDF. */
+    public function receipt(Request $request, Payment $payment): \Symfony\Component\HttpFoundation\Response
+    {
+        $payment->load(['customer.individualProfile', 'customer.companyProfile']);
+        $invoice = $payment->invoice_id ? Invoice::find($payment->invoice_id) : null;
+
+        $customer = $payment->customer;
+        $customerName = '—';
+        if ($customer) {
+            if (method_exists($customer, 'displayName')) {
+                $customerName = $customer->displayName();
+            } else {
+                $ind = trim(($customer->individualProfile->first_name ?? '').' '.($customer->individualProfile->last_name ?? ''));
+                $customerName = $ind !== '' ? $ind : ($customer->companyProfile->legal_name ?? '—');
+            }
+        }
+
+        $methods = [
+            'cash' => 'Espèces', 'cheque' => 'Chèque', 'check' => 'Chèque',
+            'bank_transfer' => 'Virement', 'transfer' => 'Virement', 'card' => 'Carte',
+            'mobile' => 'Mobile', 'wallet' => 'Portefeuille', 'online' => 'En ligne',
+        ];
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.receipt', [
+            'payment' => $payment,
+            'invoice' => $invoice,
+            'customerName' => $customerName,
+            'company' => null,
+            'methodLabel' => $methods[strtolower((string) $payment->payment_method)] ?? ($payment->payment_method ?? '—'),
+            'reference' => $payment->external_reference ?: $payment->bank_reference,
+            'title' => 'Reçu '.($payment->payment_number ?? ''),
+        ]);
+
+        return $pdf->download('recu-'.($payment->payment_number ?? substr($payment->id, 0, 8)).'.pdf');
     }
 
     public function allocate(Request $request, Payment $payment): JsonResponse
@@ -444,6 +522,55 @@ class PaymentController extends Controller
         }
 
         return ApiResponse::message('Allocation removed');
+    }
+
+    private function recordFranchise(Payment $payment, Request $request): void
+    {
+        if (\App\Models\ContractDeposit::query()->where('source_payment_id', $payment->id)->exists()) {
+            return;
+        }
+
+        $contractId = $payment->contract_id;
+        if (! $contractId && $payment->reservation_id) {
+            $contractId = \App\Models\Contract::query()
+                ->where('reservation_id', $payment->reservation_id)
+                ->whereNotIn('status', ['cancelled', 'rejected', 'expired'])
+                ->orderByDesc('created_at')
+                ->value('id');
+        }
+
+        $reservationId = $payment->reservation_id;
+        if (! $reservationId && $payment->contract_id) {
+            $reservationId = \App\Models\Contract::query()
+                ->whereKey($payment->contract_id)
+                ->value('reservation_id');
+        }
+
+        $isCheque = in_array($payment->payment_method, ['check', 'cheque'], true);
+
+        \App\Models\ContractDeposit::query()->create([
+            'company_id' => $payment->company_id,
+            'branch_id' => $payment->branch_id,
+            'contract_id' => $contractId,
+            'reservation_id' => $reservationId,
+            'customer_id' => $payment->customer_id,
+            'amount' => $payment->amount,
+            'method' => match ($payment->payment_method) {
+                'check', 'cheque' => 'cheque',
+                'cash' => 'cash',
+                'bank_transfer' => 'bank_transfer',
+                'card' => 'card',
+                default => 'other',
+            },
+            'check_number' => $isCheque ? $payment->check_number : null,
+            'check_bank' => $isCheque ? $payment->check_bank : null,
+            'check_date' => $isCheque ? $payment->check_date : null,
+            'status' => \App\Models\ContractDeposit::STATUS_HELD,
+            'notes' => 'Saisie depuis Paiements ('.($payment->payment_number ?? $payment->id).').',
+            'collected_by' => $request->user()?->id,
+            'collected_at' => $payment->payment_date ?? now(),
+            'source_payment_id' => $payment->id,
+        ]);
     }
 
     private function allocatePayment(Payment $payment, array $allocations, ?string $userId): void

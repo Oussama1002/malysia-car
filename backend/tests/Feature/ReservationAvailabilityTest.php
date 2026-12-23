@@ -67,7 +67,8 @@ class ReservationAvailabilityTest extends TestCase
         ]);
 
         $response->assertStatus(422);
-        $response->assertJsonPath('errors.vehicle_id.0', 'Another reservation overlaps this period.');
+        // Message FR (UI 100 % francophone) avec la date de retour prévue.
+        $this->assertStringStartsWith('Une réservation chevauche cette période.', (string) $response->json('errors.vehicle_id.0'));
         $response->assertJsonPath('errors.rental.0', 'overlapping_reservation');
     }
 }

@@ -213,6 +213,40 @@ class ChequeDuplicateTest extends TestCase
         $this->assertNull(ChequeRegistry::duplicateMessage('771101', null));
     }
 
+    public function test_the_wizard_can_cash_the_cheque_written_on_its_own_contract(): void
+    {
+        $user = $this->makeUser();
+        $customer = $this->makeCustomer();
+        $contractId = (string) Str::uuid();
+
+        // Contract wizard: the cheque is stored on the contract first…
+        \DB::table('contracts')->insert([
+            'id' => $contractId,
+            'company_id' => $this->companyId,
+            'contract_number' => 'CTR-0043',
+            'contract_type' => 'LOCATION_COURTE',
+            'customer_id' => $customer,
+            'vehicle_id' => $this->makeVehicle(),
+            'status' => 'draft',
+            'start_date' => now()->toDateString(),
+            'end_date' => now()->addDays(5)->toDateString(),
+            'payment_method' => 'cheque',
+            'cheque_number' => '283359',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // …then the payment that cashes it is posted against that contract.
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/v1/payments', $this->payload($customer, ['contract_id' => $contractId]))
+            ->assertStatus(201);
+
+        // The cheque is now taken: another payment may not reuse it.
+        $this->actingAs($user, 'sanctum')
+            ->postJson('/api/v1/payments', $this->payload($customer, ['contract_id' => $contractId]))
+            ->assertStatus(422);
+    }
+
     public function test_the_registry_spans_the_franchise_and_the_supplier_payment(): void
     {
         $user = $this->makeUser();

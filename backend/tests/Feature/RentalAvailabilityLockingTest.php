@@ -205,6 +205,8 @@ class RentalAvailabilityLockingTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        $this->seedFranchisePayment($contractId, $customerId);
+
         $this->actingAs($user, 'sanctum')->postJson("/api/v1/contracts/{$contractId}/activate", [])
             ->assertStatus(422)
             ->assertJsonPath('errors.rental.0', 'overlapping_reservation');
@@ -232,6 +234,8 @@ class RentalAvailabilityLockingTest extends TestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
+
+        $this->seedFranchisePayment($contractId, $customerId);
 
         $this->actingAs($user, 'sanctum')->postJson("/api/v1/contracts/{$contractId}/activate", [])
             ->assertOk();
@@ -312,5 +316,27 @@ class RentalAvailabilityLockingTest extends TestCase
         ]))->assertOk()
             ->assertJsonPath('data.available', false)
             ->assertJsonPath('data.reasons.0', 'overlapping_mission');
+    }
+
+    /** Activation requires a Franchise d'assurance (contracts.require_deposit, default on). */
+    private function seedFranchisePayment(string $contractId, string $customerId): void
+    {
+        DB::table('payments')->insert([
+            'id' => (string) Str::uuid(),
+            'payment_number' => 'PAY-'.strtoupper(Str::random(8)),
+            'customer_id' => $customerId,
+            'contract_id' => $contractId,
+            'payment_method' => 'cash',
+            'payment_type' => 'caution',
+            'payment_direction' => 'incoming',
+            'amount' => 5000,
+            'currency_code' => 'MAD',
+            'amount_allocated' => 0,
+            'amount_unallocated' => 5000,
+            'status' => 'received',
+            'payment_date' => now()->toDateString(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 }

@@ -106,6 +106,7 @@ class AppServiceProvider extends ServiceProvider
             'vehicle_maintenance_plan' => \App\Models\VehicleMaintenancePlan::class,
             'vehicle_movement' => \App\Models\VehicleMovement::class,
             'franchise_rule' => \App\Models\FranchiseRule::class,
+            'contract_deposit' => \App\Models\ContractDeposit::class,
         ]);
 
         Invoice::observe(InvoiceAccountingObserver::class);
