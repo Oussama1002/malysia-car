@@ -23,7 +23,7 @@ class CompanySettingsController extends Controller
     {
         $user = $request->user();
         $companyId = optional($user)->company_id;
-        $groups = ['reservations', 'contracts', 'invoicing', 'payments', 'notifications', 'branding', 'gps', 'clients'];
+        $groups = ['reservations', 'contracts', 'invoicing', 'payments', 'notifications', 'branding', 'gps', 'clients', 'accidents'];
         $codes = $user?->roleCodes() ?? [];
         $canReadIntegrations = (bool) array_intersect(['ADMIN', 'DIRECTEUR'], $codes);
         if ($canReadIntegrations) {
@@ -36,6 +36,11 @@ class CompanySettingsController extends Controller
                 $hasPwd = ! empty($settings['smtp_password']);
                 $settings['smtp_password'] = '';
                 $settings['smtp_password_set'] = $hasPwd ? '1' : '0';
+            }
+            if ($group === 'accidents') {
+                // Nouveau groupe : sans ligne enregistrée, l'onglet Sinistres
+                // doit montrer les valeurs réellement appliquées.
+                $settings = array_replace(self::defaults()['accidents'], $settings);
             }
             $out[$group] = $settings;
         }
@@ -71,7 +76,7 @@ class CompanySettingsController extends Controller
 
             $input = collect($settings)
                 ->only($allowed)
-                ->map(fn ($v) => $v === null ? null : (string) $v)
+                ->map(fn ($v) => $this->normalizeValue((string) $group, $v))
                 ->toArray();
 
             if ($group === 'integrations' &&
@@ -136,7 +141,7 @@ class CompanySettingsController extends Controller
         ]);
 
         $settings = $data['settings'] ?? [];
-        $input = collect($settings)->only($allowed)->map(fn ($v) => $v === null ? null : (string) $v)->toArray();
+        $input = collect($settings)->only($allowed)->map(fn ($v) => $this->normalizeValue($group, $v))->toArray();
 
         // Mot de passe SMTP : on ne l'écrase que si une nouvelle valeur est
         // fournie (l'UI envoie vide quand l'admin ne change pas le secret).
@@ -164,6 +169,24 @@ class CompanySettingsController extends Controller
         );
 
         return ApiResponse::success(['group' => $group, 'settings' => $after]);
+    }
+
+    /**
+     * Valeurs stockées en chaîne. Pour `accidents`, un booléen faux devient
+     * '0' et non '' : CompanyDefaults::get() remplace '' par le défaut ('1'),
+     * ce qui rendrait une case décochée sans effet. Les autres groupes
+     * gardent l'ancien comportement (leurs écrans lisent '' comme faux).
+     */
+    private function normalizeValue(string $group, mixed $v): ?string
+    {
+        if ($v === null) {
+            return null;
+        }
+        if ($group === 'accidents' && is_bool($v)) {
+            return $v ? '1' : '0';
+        }
+
+        return (string) $v;
     }
 
     /**
@@ -288,6 +311,18 @@ class CompanySettingsController extends Controller
                 'speed_alert_kmh',
                 'position_retention_days',
             ],
+            // Sinistres (spec §7). Lu par AccidentService,
+            // AccidentFinanceService et driveflow:check-accident-deadlines.
+            'accidents' => [
+                'declaration_deadline_days',      // délai de déclaration à l'assureur
+                'expert_report_deadline_days',    // alerte si pas de rapport d'expert
+                'auto_block_vehicle',             // bool-ish : véhicule en MAINTENANCE si major/total_loss
+                'auto_swap_on_major',             // bool-ish : alerter pour un véhicule de remplacement
+                'require_photos_min',             // photos minimum pour « Documenté »
+                'deductible_applies_to_client',   // bool-ish : franchise retenue sur la caution client
+                'recovery_invoice_prefix',
+                'recovery_invoice_padding',
+            ],
             default => [],
         };
     }
@@ -390,6 +425,16 @@ class CompanySettingsController extends Controller
                 'customer_code_auto_generate' => '1',
                 'default_customer_type' => 'individual',
                 'default_customer_language' => 'fr',
+            ],
+            'accidents' => [
+                'declaration_deadline_days' => '5',
+                'expert_report_deadline_days' => '15',
+                'auto_block_vehicle' => '1',
+                'auto_swap_on_major' => '1',
+                'require_photos_min' => '4',
+                'deductible_applies_to_client' => '1',
+                'recovery_invoice_prefix' => 'REC-',
+                'recovery_invoice_padding' => '6',
             ],
         ];
     }

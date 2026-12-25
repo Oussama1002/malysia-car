@@ -97,6 +97,17 @@ export interface CompanySettingsPayload {
     default_customer_type: 'individual' | 'entreprise';
     default_customer_language: 'fr' | 'ar' | 'en';
   };
+  /** Sinistres (spec §7). Mirrors CompanySettingsController 'accidents'. */
+  accidents: {
+    declaration_deadline_days: number;
+    expert_report_deadline_days: number;
+    auto_block_vehicle: boolean;
+    auto_swap_on_major: boolean;
+    require_photos_min: number;
+    deductible_applies_to_client: boolean;
+    recovery_invoice_prefix: string;
+    recovery_invoice_padding: number;
+  };
 }
 
 export const companySettingsApi = {

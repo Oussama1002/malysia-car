@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AccidentDocument;
 use App\Models\AccidentHistory;
+use App\Models\Contract;
 use App\Models\InsuranceClaim;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -89,6 +90,15 @@ class AccidentService
                 $vehicle->update(['status' => 'MAINTENANCE']);
             }
 
+            // Spec §6.1 : sinistre lourd sur un véhicule loué → le client a
+            // besoin d'un véhicule de remplacement. Une demande de swap exige
+            // un véhicule cible choisi par l'agent ; on alerte donc la flotte
+            // au lieu d'en créer une à l'aveugle.
+            $autoSwap = (string) CompanyDefaults::get($companyId, 'accidents.auto_swap_on_major', '1') === '1';
+            if ($autoSwap && in_array($accident->severity, ['major', 'total_loss'], true)) {
+                $this->flagReplacementNeeded($accident, $vehicle);
+            }
+
             $this->logHistory($accident, null, 'declared', $user, null);
 
             AuditLogger::created(
@@ -117,6 +127,44 @@ class AccidentService
 
             return $accident;
         });
+    }
+
+    /**
+     * Prévient la flotte qu'un contrat actif tourne sur un véhicule
+     * immobilisé par un sinistre lourd. Best-effort : un échec de
+     * notification ne doit pas bloquer la déclaration.
+     */
+    private function flagReplacementNeeded(VehicleAccident $accident, Vehicle $vehicle): void
+    {
+        try {
+            $contract = $accident->contract_id
+                ? Contract::query()->find($accident->contract_id)
+                : Contract::query()
+                    ->where('vehicle_id', $vehicle->id)
+                    ->where('status', 'active')
+                    ->latest('start_date')
+                    ->first();
+
+            if (! $contract || ! in_array((string) $contract->status, ['active', 'approved'], true)) {
+                return;
+            }
+
+            $plate = (string) ($vehicle->registration_number ?? '');
+            app(NotificationService::class)->notifyRoles(
+                ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
+                'accident.replacement_needed',
+                'Véhicule de remplacement à prévoir',
+                trim("Sinistre lourd sur le véhicule {$plate}. Le contrat ".($contract->contract_number ?? '')." est en cours : lancez un changement de véhicule."),
+                'fleet',
+                'high',
+                entity: $accident,
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('accident replacement alert failed', [
+                'accident_id' => $accident->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     public function transition(VehicleAccident $accident, string $newStatus, array $data = [], ?User $user = null): VehicleAccident

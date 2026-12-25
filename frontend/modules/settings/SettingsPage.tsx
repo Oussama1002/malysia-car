@@ -107,6 +107,11 @@ export const SettingsPage: React.FC = () => (
           subtitle="Identité légale, ICE, RC, IF, CNSS, langue, fuseau"
           href="/settings/parameters?tab=branding"
         />
+        <AdminCard
+          title="Sinistres"
+          subtitle="Délais de déclaration, photos requises, franchise, recouvrement"
+          href="/settings/parameters?tab=accidents"
+        />
       </div>
     </section>
 

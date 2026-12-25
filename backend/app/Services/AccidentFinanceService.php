@@ -62,6 +62,10 @@ class AccidentFinanceService
         if (! $accident->contract_id) {
             throw new RuntimeException('Franchise non applicable : ce sinistre n\'est rattaché à aucun contrat.');
         }
+        $companyId = $accident->vehicle?->company_id ?? $user?->company_id;
+        if ((string) CompanyDefaults::get($companyId, 'accidents.deductible_applies_to_client', '1') !== '1') {
+            throw new RuntimeException("Retenue désactivée : Paramètres → Sinistres indique que la franchise ne s'applique pas au client.");
+        }
 
         return DB::transaction(function () use ($accident, $amount, $user, $note, $sourcePaymentId) {
             $accident = $this->lockAccident($accident);
@@ -536,7 +540,8 @@ class AccidentFinanceService
 
     private function nextPaymentNumber(?string $companyId): string
     {
-        $prefix = (string) CompanyDefaults::get($companyId, 'invoicing.payment_number_prefix', 'PAY-');
+        // Le préfixe paiement vit dans le groupe `payments` (Paramètres → Paiements).
+        $prefix = (string) CompanyDefaults::get($companyId, 'payments.payment_number_prefix', 'PAY-');
         $prefix = NumberingPrefix::normalize($prefix, 'PAY-');
         $padding = max(3, min(10, (int) CompanyDefaults::get($companyId, 'invoicing.payment_number_padding', 6)));
 

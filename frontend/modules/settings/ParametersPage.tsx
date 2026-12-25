@@ -28,12 +28,16 @@ const SECTION_META: Record<Section, { title: string; icon: string; hint: string 
   branding:      { title: 'Entreprise',    icon: '🏢', hint: 'Identité légale, ICE, RC, IF, CNSS, langue, fuseau horaire.' },
   gps:           { title: 'GPS',            icon: '📡', hint: 'Fournisseur GPS, endpoint API, clés, intervalle de rafraîchissement, alertes.' },
   clients:       { title: 'Clients',        icon: '👥', hint: 'Documents requis au dossier, âge minimum, conformité KYC, numérotation client.' },
+  accidents:     { title: 'Sinistres',      icon: '🚨', hint: 'Délais de déclaration et d\'expertise, blocage véhicule, photos requises, franchise, numérotation des factures de recouvrement.' },
 };
 
 const isSection = (v: string | null): v is Section =>
   v === 'reservations' || v === 'contracts' || v === 'invoicing'
   || v === 'payments' || v === 'notifications' || v === 'branding' || v === 'gps'
-  || v === 'clients';
+  || v === 'clients' || v === 'accidents';
+
+/** Settings come back as stored strings ('1' / '0' / ''), not booleans. */
+const asBool = (v: unknown): boolean => v === true || v === '1' || v === 'true' || v === 1;
 
 export const ParametersPage: React.FC = () => {
   const q = useQuery({
@@ -244,6 +248,34 @@ export const ParametersPage: React.FC = () => {
               { value: 'en', label: 'Anglais' },
             ]} />
             <TextField label="Fuseau horaire" value={draft.branding.timezone} onChange={(v) => setField('branding', 'timezone', v)} />
+          </div>
+        )}
+
+        {tab === 'accidents' && draft.accidents && (
+          <div className="space-y-6">
+            <div>
+              <h3 className="mb-3 text-xs font-black uppercase tracking-widest text-slate-400">Délais</h3>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <NumberField label="Déclaration à l'assureur (jours)" value={draft.accidents.declaration_deadline_days} min={1} max={60} onChange={(v) => setField('accidents', 'declaration_deadline_days', v)} hint="Délai légal au Maroc : 5 jours. Alerte critique à l'approche de l'échéance." />
+                <NumberField label="Rapport d'expert attendu sous (jours)" value={draft.accidents.expert_report_deadline_days} min={1} max={120} onChange={(v) => setField('accidents', 'expert_report_deadline_days', v)} hint="Au-delà, le directeur est notifié si le sinistre est en devis ou en réparation." />
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-3 text-xs font-black uppercase tracking-widest text-slate-400">Véhicule</h3>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <BoolField label="Bloquer le véhicule sur sinistre lourd" value={asBool(draft.accidents.auto_block_vehicle)} onChange={(v) => setField('accidents', 'auto_block_vehicle', v)} hint="Sinistre majeur ou perte totale : le véhicule passe en Maintenance." />
+                <BoolField label="Alerter pour un véhicule de remplacement" value={asBool(draft.accidents.auto_swap_on_major)} onChange={(v) => setField('accidents', 'auto_swap_on_major', v)} hint="Sinistre lourd sur un véhicule en contrat : la flotte est notifiée pour lancer un changement de véhicule." />
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-3 text-xs font-black uppercase tracking-widest text-slate-400">Dossier & finance</h3>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <NumberField label="Photos minimum pour « Documenté »" value={draft.accidents.require_photos_min} min={0} max={30} onChange={(v) => setField('accidents', 'require_photos_min', v)} />
+                <BoolField label="Franchise d'assurance retenue sur la caution client" value={asBool(draft.accidents.deductible_applies_to_client)} onChange={(v) => setField('accidents', 'deductible_applies_to_client', v)} hint="Désactivé : aucune retenue de franchise ne peut être enregistrée sur un sinistre." />
+                <TextField label="Préfixe facture de recouvrement" value={draft.accidents.recovery_invoice_prefix} onChange={(v) => setField('accidents', 'recovery_invoice_prefix', v)} hint="Ex : REC- → REC-000001" />
+                <NumberField label="Nombre de chiffres (numérotation)" value={draft.accidents.recovery_invoice_padding} min={3} max={10} onChange={(v) => setField('accidents', 'recovery_invoice_padding', v)} />
+              </div>
+            </div>
           </div>
         )}
 
