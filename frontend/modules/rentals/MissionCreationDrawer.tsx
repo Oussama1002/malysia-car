@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { AddressAutocompleteInput } from '@/modules/shared/components/AddressAutocompleteInput';
+import { DateField } from '@/modules/shared/components/DateField';
 import { SavedLocationPicker } from '@/modules/rentals/SavedLocationPicker';
 import type { SavedLocationDto } from '@/services/savedLocationsApi';
 import { opsApi } from '@/services/opsApi';
@@ -497,7 +498,7 @@ export const MissionCreationDrawer: React.FC<MissionCreationDrawerProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={LABEL}>Date prévue</label>
-              <input type="date" className={INPUT} value={form.date} onChange={(e) => setForm((s) => ({ ...s, date: e.target.value }))} />
+              <DateField className={INPUT} value={form.date} onChange={(v) => setForm((s) => ({ ...s, date: v }))} />
             </div>
             <div>
               <label className={LABEL}>Heure prévue</label>

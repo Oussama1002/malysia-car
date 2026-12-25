@@ -470,22 +470,15 @@ const InvoiceForm: React.FC<{
         )}
         <div>
           <label className="text-xs font-bold uppercase text-slate-500">Date d'émission *</label>
-          <input
-            type="date"
-            className="df-input mt-1"
-            value={issueDate}
-            onChange={(e) => setIssueDate(e.target.value)}
-            required
-          />
+          <div className="mt-1">
+            <DateField value={issueDate} onChange={setIssueDate} required />
+          </div>
         </div>
         <div>
           <label className="text-xs font-bold uppercase text-slate-500">Date d'échéance</label>
-          <input
-            type="date"
-            className="df-input mt-1"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
-          />
+          <div className="mt-1">
+            <DateField value={dueDate} onChange={setDueDate} />
+          </div>
         </div>
         <div>
           <label className="text-xs font-bold uppercase text-slate-500">Devise</label>

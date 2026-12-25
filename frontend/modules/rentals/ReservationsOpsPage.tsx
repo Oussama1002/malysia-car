@@ -10,6 +10,7 @@ import { SearchFilterBar } from '@/modules/shared/components/SearchFilterBar';
 import { ReservationCalendar } from '@/modules/rentals/ReservationCalendar';
 import { Modal } from '@/modules/shared/components/Modal';
 import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
+import { DateField } from '@/modules/shared/components/DateField';
 import { CustomerForm } from '@/modules/customers/CustomerForm';
 import type { ScannedDocument } from '@/modules/customers/CustomerIdentityScanner';
 import { createCustomer, type CustomerCreatePayload } from '@/services/customersApi';
@@ -1509,8 +1510,14 @@ export const ReservationsOpsPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  <input className="rounded-xl border border-slate-200 px-3 py-2 text-xs" type="date" placeholder="Date émission" value={billingForm.issue_date} onChange={(e) => { setBillingError(null); setBillingForm((s) => ({ ...s, issue_date: e.target.value })); }} />
-                  <input className="rounded-xl border border-slate-200 px-3 py-2 text-xs" type="date" placeholder="Date échéance" value={billingForm.due_date} onChange={(e) => { setBillingError(null); setBillingForm((s) => ({ ...s, due_date: e.target.value })); }} />
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">Date émission</label>
+                    <DateField className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" value={billingForm.issue_date} onChange={(v) => { setBillingError(null); setBillingForm((s) => ({ ...s, issue_date: v })); }} />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-semibold text-slate-500">Date échéance</label>
+                    <DateField className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs" value={billingForm.due_date} onChange={(v) => { setBillingError(null); setBillingForm((s) => ({ ...s, due_date: v })); }} />
+                  </div>
                   {billingError && (
                     <div className="col-span-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
                       {billingError}

@@ -272,33 +272,33 @@ export const PaymentsPage: React.FC = () => {
           </select>
           <div className="flex items-center gap-2">
             <label className="whitespace-nowrap text-xs font-semibold text-slate-600">Du</label>
-            <input
-              type="date"
-              className="df-input"
-              value={filters.from ?? ''}
-              onChange={(e) =>
-                setFilters((f) => ({
-                  ...f,
-                  from: e.target.value || undefined,
-                  page: 1,
-                }))
-              }
-            />
+            <div className="w-40">
+              <DateField
+                value={filters.from ?? ''}
+                onChange={(v) =>
+                  setFilters((f) => ({
+                    ...f,
+                    from: v || undefined,
+                    page: 1,
+                  }))
+                }
+              />
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <label className="whitespace-nowrap text-xs font-semibold text-slate-600">Au</label>
-            <input
-              type="date"
-              className="df-input"
-              value={filters.to ?? ''}
-              onChange={(e) =>
-                setFilters((f) => ({
-                  ...f,
-                  to: e.target.value || undefined,
-                  page: 1,
-                }))
-              }
-            />
+            <div className="w-40">
+              <DateField
+                value={filters.to ?? ''}
+                onChange={(v) =>
+                  setFilters((f) => ({
+                    ...f,
+                    to: v || undefined,
+                    page: 1,
+                  }))
+                }
+              />
+            </div>
           </div>
         </div>
       </div>

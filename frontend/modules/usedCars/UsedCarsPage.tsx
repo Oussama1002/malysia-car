@@ -18,6 +18,7 @@ import { DataTable } from '@/modules/shared/components/DataTable';
 import { StatusBadge } from '@/modules/shared/components/StatusBadge';
 import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { formatCurrencyMad } from '@/modules/shared/formatters';
+import { DateField } from '@/modules/shared/components/DateField';
 
 // Lightweight DTO for fleet dropdown (the /v1/vehicles endpoint returns rich rows)
 type FleetVehicleRow = {
@@ -734,12 +735,12 @@ const UsedCarListingForm: React.FC<{
           </div>
           <div>
             <label className="text-xs font-semibold text-slate-500">Disponible à partir du</label>
-            <input
-              type="date"
-              className="df-input mt-1"
-              value={extra.available_from}
-              onChange={(e) => setExtra({ ...extra, available_from: e.target.value })}
-            />
+            <div className="mt-1">
+              <DateField
+                value={extra.available_from}
+                onChange={(v) => setExtra({ ...extra, available_from: v })}
+              />
+            </div>
           </div>
         </div>
       </fieldset>
