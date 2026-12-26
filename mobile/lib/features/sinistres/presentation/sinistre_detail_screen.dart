@@ -5,9 +5,11 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/widgets/module_scaffold.dart';
+import '../../documents/presentation/document_viewer_screen.dart';
 import '../../missions/data/missions_repo.dart' show friendlyError;
 import '../data/sinistre_dto.dart';
 import '../data/sinistres_repo.dart';
+import 'sinistre_pdf_screen.dart';
 
 class SinistreDetailScreen extends ConsumerStatefulWidget {
   const SinistreDetailScreen({super.key, required this.id});
@@ -28,6 +30,17 @@ class _SinistreDetailScreenState extends ConsumerState<SinistreDetailScreen> {
       appBar: AppBar(
         title: const Text('Sinistre'),
         actions: [
+          PopupMenuButton<String>(
+            tooltip: 'PDF',
+            icon: const Icon(Icons.picture_as_pdf_outlined),
+            onSelected: (layout) => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => SinistrePdfScreen(accidentId: widget.id, layout: layout),
+            )),
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'declaration', child: Text('Déclaration assureur')),
+              PopupMenuItem(value: 'summary', child: Text('Dossier sinistre')),
+            ],
+          ),
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: () => ref.invalidate(sinistreDetailProvider(widget.id)),
@@ -417,7 +430,15 @@ class _DocumentsCardState extends ConsumerState<_DocumentsCard> {
                 style: TextStyle(color: Colors.black54)),
           ] else ...[
             const SizedBox(height: 12),
-            ...docs.map((d) => Padding(
+            ...docs.map((d) => InkWell(
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => DocumentViewerScreen(
+                      id: 'acd-${d.id}',
+                      title: d.typeLabel,
+                      mimeType: d.mimeType,
+                    ),
+                  )),
+                  child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [
                     const Icon(Icons.attach_file, size: 18),
@@ -436,7 +457,9 @@ class _DocumentsCardState extends ConsumerState<_DocumentsCard> {
                     if (d.capturedAt != null)
                       Text(_fmtDate(d.capturedAt!),
                           style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                    const Icon(Icons.chevron_right, size: 18, color: Colors.black38),
                   ]),
+                ),
                 )),
           ],
         ],

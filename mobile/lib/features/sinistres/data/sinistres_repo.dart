@@ -1,16 +1,22 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api/api_client.dart';
+import '../../contracts/data/contract_dto.dart';
 import 'sinistre_dto.dart';
 
 class SinistresRepo {
   SinistresRepo(this._api);
   final ApiClient _api;
 
-  Future<List<SinistreDto>> list({String? status, String? vehicleId}) async {
+  /// `mine` (spec §11.4) : l'agent terrain ne voit que les sinistres qu'il a
+  /// déclarés, où il est conducteur, ou rattachés à ses contrats.
+  Future<List<SinistreDto>> list({String? status, String? vehicleId, bool mine = false}) async {
     final data = await _api.getData('/accidents', query: {
       'per_page': 100,
+      if (mine) 'mine': 1,
       if (status != null && status.isNotEmpty) 'status': status,
       if (vehicleId != null && vehicleId.isNotEmpty) 'vehicle_id': vehicleId,
     });
@@ -151,15 +157,53 @@ class SinistresRepo {
       body is Map ? body.map((k, v) => MapEntry(k.toString(), v)) : <String, dynamic>{},
     );
   }
+
+  /// GET /accidents/{id}/pdf — génère (et archive) la déclaration assureur
+  /// (`declaration`) ou le dossier interne (`summary`) et renvoie les octets.
+  Future<Uint8List> pdfBytes(String accidentId, {String layout = 'declaration'}) async {
+    final res = await _api.raw.get(
+      '/accidents/$accidentId/pdf',
+      queryParameters: {'layout': layout},
+      options: Options(responseType: ResponseType.bytes),
+    );
+    final data = res.data;
+    if (data is! List<int>) {
+      throw Exception('Téléchargement : format octets inattendu.');
+    }
+    return Uint8List.fromList(data);
+  }
+
+  /// Contrat en cours sur un véhicule (pour rattacher le sinistre au client
+  /// qui l'avait au moment du choc). Null s'il n'y en a pas.
+  Future<ContractDto?> activeContractForVehicle(String vehicleId) async {
+    final data = await _api.getData('/contracts', query: {
+      'vehicle_id': vehicleId,
+      'per_page': 20,
+    });
+    if (data is! List) return null;
+    const live = {'active', 'approved', 'signed'};
+    for (final m in data.whereType<Map>()) {
+      final c = ContractDto.fromJson(m.map((k, v) => MapEntry(k.toString(), v)));
+      if (live.contains(c.status.toLowerCase())) return c;
+    }
+    return null;
+  }
 }
 
 final sinistresRepoProvider = Provider<SinistresRepo>(
   (ref) => SinistresRepo(ref.watch(apiClientProvider)),
 );
 
+/// Liste complète (onglet véhicule, back-office).
 final sinistresListProvider =
     FutureProvider.autoDispose<List<SinistreDto>>((ref) async {
   return ref.watch(sinistresRepoProvider).list();
+});
+
+/// Liste du module Sinistres : `mine` = vue restreinte agent terrain.
+final sinistresModuleListProvider =
+    FutureProvider.autoDispose.family<List<SinistreDto>, bool>((ref, mine) async {
+  return ref.watch(sinistresRepoProvider).list(mine: mine);
 });
 
 final sinistreDetailProvider =

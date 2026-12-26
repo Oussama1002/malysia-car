@@ -18,11 +18,12 @@ class ModuleDescriptor {
 }
 
 /// Modules visibles pour le rôle COMPTABLE sur mobile. Reflète le périmètre
-/// web (`finance`, `contracts`, `documents`, `subRentals`, chat) : pas de
+/// web (`finance`, `contracts`, `sinistres`, `documents`, `subRentals`, chat) : pas de
 /// flotte, clients, GPS ni réservations.
 const Set<String> kComptableModulePaths = {
   '/paiements',
   '/contrats',
+  '/sinistres',
   '/documents',
   '/sous-location',
   '/discussions',
@@ -69,6 +70,11 @@ const List<ModuleDescriptor> kModules = [
       label: 'Flotte',
       icon: Icons.directions_car,
       color: Color(0xFFF59E0B)),
+  ModuleDescriptor(
+      path: '/sinistres',
+      label: 'Sinistres',
+      icon: Icons.car_crash_outlined,
+      color: Color(0xFFDC2626)),
   ModuleDescriptor(
       path: '/contrats',
       label: 'Contrats',

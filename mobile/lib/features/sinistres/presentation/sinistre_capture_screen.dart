@@ -173,6 +173,7 @@ class _SinistreCaptureScreenState extends ConsumerState<SinistreCaptureScreen> {
 
       if (!mounted) return;
       ref.invalidate(sinistresListProvider);
+      ref.invalidate(sinistresModuleListProvider);
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => SinistreDetailScreen(id: created.id),
       ));

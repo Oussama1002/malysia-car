@@ -59,10 +59,21 @@ class VehicleAccidentController extends Controller
             'from'         => ['nullable', 'date'],
             'to'           => ['nullable', 'date'],
             'per_page'     => ['nullable', 'integer', 'min:1', 'max:200'],
+            'mine'         => ['nullable', 'boolean'],
         ]);
+        $userId = $request->user()?->getKey();
 
         // Filtres communs à la liste et aux compteurs (sans le statut).
-        $applyFilters = function ($q) use ($filters) {
+        $applyFilters = function ($q) use ($filters, $userId) {
+            // mine=1 (app mobile, spec §11.4) : sinistres déclarés par l'agent,
+            // où il est conducteur, ou rattachés à un contrat qu'il a créé.
+            if (! empty($filters['mine']) && $userId) {
+                $q->where(function ($w) use ($userId) {
+                    $w->where('created_by', $userId)
+                        ->orWhere('driver_user_id', $userId)
+                        ->orWhereHas('contract', fn ($c) => $c->where('created_by', $userId));
+                });
+            }
             if (! empty($filters['severity']))    { $q->where('severity', $filters['severity']); }
             if (! empty($filters['vehicle_id']))  { $q->where('vehicle_id', $filters['vehicle_id']); }
             if (! empty($filters['contract_id'])) { $q->where('contract_id', $filters['contract_id']); }
