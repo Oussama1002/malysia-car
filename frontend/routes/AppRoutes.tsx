@@ -93,6 +93,8 @@ import { DocumentsCenterPage } from '@/modules/documents/DocumentsCenterPage';
 import { DocumentReaderPage } from '@/modules/documents/DocumentReaderPage';
 // Sous-location
 import { SubRentalsPage } from '@/modules/subRentals/SubRentalsPage';
+import { SinistresPage } from '@/modules/sinistres/SinistresPage';
+import { SinistreDetailPage } from '@/modules/sinistres/SinistreDetailPage';
 import { SubRentalCreatePage } from '@/modules/subRentals/SubRentalCreatePage';
 import { SubRentalDetailPage } from '@/modules/subRentals/SubRentalDetailPage';
 import { SupplierAgenciesPage } from '@/modules/subRentals/SupplierAgenciesPage';
@@ -852,6 +854,32 @@ export default function AppRoutes(): React.ReactElement {
               }
             />
             <Route path="/rentals" element={<Navigate to="/reservations" replace />} />
+
+            {/* Sinistres (spec §9.1) */}
+            <Route
+              path="/sinistres"
+              element={
+                <ModuleGate module="accidents">
+                  <SinistresPage />
+                </ModuleGate>
+              }
+            />
+            <Route
+              path="/sinistres/new"
+              element={
+                <ModuleGate module="accidents">
+                  <SinistresPage startCreating />
+                </ModuleGate>
+              }
+            />
+            <Route
+              path="/sinistres/:id"
+              element={
+                <ModuleGate module="accidents">
+                  <SinistreDetailPage />
+                </ModuleGate>
+              }
+            />
 
             {/* Sous-location */}
             <Route

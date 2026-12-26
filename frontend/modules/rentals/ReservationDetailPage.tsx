@@ -11,6 +11,10 @@ import { DrawerPanel } from '@/modules/shared/components/DrawerPanel';
 import { PaymentForm } from '@/modules/finance/PaymentsPage';
 import { createPayment, type PaymentCreatePayload } from '@/services/financeApi';
 import { VehicleSwapWizard } from './VehicleSwapWizard';
+import { sinistresApi } from '@/services/sinistresApi';
+import { useAuthSession } from '@/modules/auth/AuthContext';
+import { canPerform } from '@/domain/erpPermissions';
+import type { AppRole } from '@/domain/appRole';
 
 /* ─── lazy tab components ─────────────────────────────────────────── */
 const TabSummary      = lazy(() => import('./tabs/TabSummary'));
@@ -23,6 +27,7 @@ const TabDamages      = lazy(() => import('./tabs/TabDamages'));
 const TabPayments     = lazy(() => import('./tabs/TabPayments'));
 const TabInvoices     = lazy(() => import('./tabs/TabInvoices'));
 const TabHistory      = lazy(() => import('./tabs/TabHistory'));
+const TabSinistres    = lazy(() => import('./tabs/TabSinistres'));
 
 const STATUS_FR: Record<string, string> = {
   draft:               'Brouillon',
@@ -56,7 +61,7 @@ const TABS = [
   { id: 'history',    label: 'Historique' },
 ] as const;
 
-type TabId = (typeof TABS)[number]['id'];
+type TabId = (typeof TABS)[number]['id'] | 'sinistres';
 
 const TabFallback = () => (
   <div className="flex items-center justify-center py-16 text-sm text-slate-400 font-semibold">
@@ -85,6 +90,20 @@ export const ReservationDetailPage: React.FC = () => {
 
   const d = detailQ.data;
   const r = d?.reservation;
+
+  // Onglet « Sinistre » (spec §9.4) : seulement si le contrat lié a des sinistres.
+  const { session } = useAuthSession();
+  const linkedContractId = (d as { contract_id?: string | null } | undefined)?.contract_id ?? null;
+  const canSeeSinistres = !!session?.user.role && canPerform(session.user.role as AppRole, 'accidents_view');
+  const sinistresQ = useQuery({
+    queryKey: ['sinistres', 'by-contract', linkedContractId],
+    queryFn: () => sinistresApi.list({ contract_id: linkedContractId!, per_page: 50 }),
+    enabled: !!linkedContractId && canSeeSinistres,
+  });
+  const contractSinistres = sinistresQ.data?.data ?? [];
+  const visibleTabs: { id: TabId; label: string }[] = contractSinistres.length > 0
+    ? [...TABS, { id: 'sinistres', label: `Sinistre (${contractSinistres.length})` }]
+    : [...TABS];
   const status = String(r?.status ?? '');
   const totals = d?.totals ?? { estimated_price: 0, extensions_total: 0, damages_total: 0, paid: 0 };
   const grandTotal = totals.estimated_price + totals.extensions_total + totals.damages_total;
@@ -424,7 +443,7 @@ export const ReservationDetailPage: React.FC = () => {
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm overflow-hidden">
         {/* Tab bar */}
         <div className="flex flex-wrap gap-0 border-b border-slate-100 bg-slate-50/60 overflow-x-auto" role="tablist">
-          {TABS.map((t) => (
+          {visibleTabs.map((t) => (
             <button
               key={t.id}
               type="button"
@@ -456,6 +475,7 @@ export const ReservationDetailPage: React.FC = () => {
             {activeTab === 'payments'   && <TabPayments data={d} onAddPayment={openPaymentDrawer} />}
             {activeTab === 'invoices'   && <TabInvoices reservationId={rid!} invoices={d?.invoices ?? []} data={d} onRefresh={invalidate} />}
             {activeTab === 'history'    && <TabHistory history={d?.history ?? []} />}
+            {activeTab === 'sinistres'  && <TabSinistres sinistres={contractSinistres} />}
           </Suspense>
         </div>
       </div>

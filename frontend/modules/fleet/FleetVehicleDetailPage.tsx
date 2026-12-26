@@ -13,6 +13,9 @@ import { DateField } from '@/modules/shared/components/DateField';
 import { BrandLogo } from '@/modules/shared/components/BrandLogo';
 import { Modal } from '@/modules/shared/components/Modal';
 import { ProofUploader } from '@/modules/shared/components/ProofUploader';
+import { SinistreCreationDrawer } from '@/modules/sinistres/SinistreCreationDrawer';
+import { RESPONSIBLE_FR } from '@/modules/sinistres/sinistreLabels';
+import type { ResponsibleParty } from '@/services/sinistresApi';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -868,20 +871,22 @@ export const FleetVehicleDetailPage: React.FC = () => {
           <SectionCard
             title="Accidents déclarés"
             action={
-              <button className="df-btn df-btn--primary df-btn--sm" onClick={() => setShowAccidentForm(!showAccidentForm)}>
+              <button className="df-btn df-btn--primary df-btn--sm" onClick={() => setShowAccidentForm(true)}>
                 <Icon name="plus" size={14} /> Déclarer un accident
               </button>
             }
           >
-            {showAccidentForm && (
-              <div className="mb-5 rounded-xl border border-[color:var(--df-border)] p-4">
-                <AccidentForm
-                  vehicleId={id!}
-                  onSaved={() => { setShowAccidentForm(false); invalidate(['accidents']); }}
-                  onCancel={() => setShowAccidentForm(false)}
-                />
-              </div>
-            )}
+            {/* Déclaration centralisée (spec §9.3) — même drawer que /sinistres. */}
+            <SinistreCreationDrawer
+              open={showAccidentForm}
+              vehicleId={id ?? null}
+              onClose={() => setShowAccidentForm(false)}
+              onCreated={() => {
+                setShowAccidentForm(false);
+                invalidate(['accidents']);
+                qc.invalidateQueries({ queryKey: ['sinistres'] });
+              }}
+            />
 
             {accidentsQ.isLoading && <p className="text-sm text-[color:var(--df-text-muted)]">Chargement…</p>}
             {!accidentsQ.isLoading && !accidentsQ.data?.length && (
@@ -1628,88 +1633,6 @@ function RepairCard({ repair, vehicleId, onUpdated }: { repair: Repair; vehicleI
   );
 }
 
-function AccidentForm({ vehicleId, onSaved, onCancel }: { vehicleId: string; onSaved: () => void; onCancel: () => void }) {
-  const [form, setForm] = useState({
-    accident_date: '', location: '', description: '', severity: 'minor',
-    responsible_party: '', police_report_number: '', insurance_claim_number: '',
-    estimated_damage_cost: '',
-  });
-  const [saving, setSaving] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const submit = async () => {
-    if (!form.accident_date) { setErr('La date est requise.'); return; }
-    setSaving(true); setErr(null);
-    try {
-      await apiClient(`/v1/vehicles/${vehicleId}/accidents`, {
-        method: 'POST',
-        body: JSON.stringify({
-          accident_date: form.accident_date,
-          location: form.location || null,
-          description: form.description || null,
-          severity: form.severity,
-          responsible_party: form.responsible_party || null,
-          police_report_number: form.police_report_number || null,
-          insurance_claim_number: form.insurance_claim_number || null,
-          estimated_damage_cost: form.estimated_damage_cost ? Number(form.estimated_damage_cost) : null,
-        }),
-      });
-      onSaved();
-    } catch (e: any) { setErr(e.message); } finally { setSaving(false); }
-  };
-
-  return (
-    <div className="grid grid-cols-2 gap-3">
-      <div>
-        <label className="df-label">Date de l'accident *</label>
-        <DateField className="df-input" value={form.accident_date} onChange={(dfValue) => setForm(f => ({ ...f, accident_date: dfValue }))} />
-      </div>
-      <div>
-        <label className="df-label">Gravité</label>
-        <select className="df-input" value={form.severity} onChange={e => setForm(f => ({ ...f, severity: e.target.value }))}>
-          <option value="minor">Mineur</option>
-          <option value="major">Majeur</option>
-          <option value="total_loss">Perte totale</option>
-        </select>
-      </div>
-      <div className="col-span-2">
-        <label className="df-label">Lieu</label>
-        <input className="df-input" placeholder="Ex: Avenue Mohammed V, Casablanca" value={form.location} onChange={e => setForm(f => ({ ...f, location: e.target.value }))} />
-      </div>
-      <div className="col-span-2">
-        <label className="df-label">Description</label>
-        <textarea className="df-input" rows={2} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} />
-      </div>
-      <div>
-        <label className="df-label">Partie responsable</label>
-        <select className="df-input" value={form.responsible_party} onChange={e => setForm(f => ({ ...f, responsible_party: e.target.value }))}>
-          <option value="">—</option>
-          <option value="client">Client</option>
-          <option value="third_party">Tiers</option>
-          <option value="company">Société</option>
-        </select>
-      </div>
-      <div>
-        <label className="df-label">Dommage estimé (MAD)</label>
-        <input className="df-input" type="number" value={form.estimated_damage_cost} onChange={e => setForm(f => ({ ...f, estimated_damage_cost: e.target.value }))} />
-      </div>
-      <div>
-        <label className="df-label">N° PV Police</label>
-        <input className="df-input" value={form.police_report_number} onChange={e => setForm(f => ({ ...f, police_report_number: e.target.value }))} />
-      </div>
-      <div>
-        <label className="df-label">N° Dossier assurance</label>
-        <input className="df-input" value={form.insurance_claim_number} onChange={e => setForm(f => ({ ...f, insurance_claim_number: e.target.value }))} />
-      </div>
-      {err && <p className="col-span-2 text-xs text-red-600">{err}</p>}
-      <div className="col-span-2 flex gap-2">
-        <button className="df-btn df-btn--primary df-btn--sm" disabled={saving} onClick={submit}>{saving ? 'Enregistrement…' : "Déclarer l'accident"}</button>
-        <button className="df-btn df-btn--ghost df-btn--sm" onClick={onCancel}>Annuler</button>
-      </div>
-    </div>
-  );
-}
-
 function AccidentCard({ accident, vehicleId, onUpdated }: { accident: Accident; vehicleId: string; onUpdated: () => void }) {
   const [transitioning, setTransitioning] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
@@ -1760,14 +1683,15 @@ function AccidentCard({ accident, vehicleId, onUpdated }: { accident: Accident; 
           <div className="flex items-center gap-2 flex-wrap">
             {severityBadge(accident.severity)}
             {accidentStatusBadge(accident.status)}
-            <span className="text-xs text-[color:var(--df-text-muted)]">{accident.accidentDate}</span>
+            <span className="text-xs text-[color:var(--df-text-muted)]">{formatDate(accident.accidentDate)}</span>
+            <Link to={`/sinistres/${accident.id}`} className="text-xs font-bold text-indigo-600 hover:underline">Ouvrir le dossier →</Link>
           </div>
           {accident.location && <div className="mt-1 text-sm text-[color:var(--df-text)]">📍 {accident.location}</div>}
           {accident.description && <div className="mt-0.5 text-xs text-[color:var(--df-text-muted)]">{accident.description}</div>}
           <div className="mt-1 flex flex-wrap gap-3 text-xs text-[color:var(--df-text-muted)]">
             {accident.policeReportNumber && <span>PV: {accident.policeReportNumber}</span>}
             {accident.insuranceClaimNumber && <span>Assurance: {accident.insuranceClaimNumber}</span>}
-            {accident.responsibleParty && <span>Responsable: {accident.responsibleParty}</span>}
+            {accident.responsibleParty && <span>Responsable: {RESPONSIBLE_FR[accident.responsibleParty as ResponsibleParty] ?? accident.responsibleParty}</span>}
           </div>
         </div>
         <div className="text-right shrink-0">

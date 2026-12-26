@@ -91,7 +91,7 @@ return [
         'odometer.create'               => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'AGENT_LIVRAISON'],
         'repairs.view'                  => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
         'repairs.manage'                => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
-        'accidents.view'                => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
+        'accidents.view'                => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE', 'AGENT_COMMERCIAL'],
         'accidents.manage'              => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
         'accidents.transition'          => ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
 

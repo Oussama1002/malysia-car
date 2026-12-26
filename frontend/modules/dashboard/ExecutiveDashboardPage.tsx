@@ -36,6 +36,9 @@ import { StatusChip } from '@/modules/shared/components/StatusChip';
 import { Icon } from '@/modules/shared/components/Icon';
 import { formatCurrencyMad, formatDate } from '@/modules/shared/formatters';
 import { useAuthSession } from '@/modules/auth/AuthContext';
+import { canPerform } from '@/domain/erpPermissions';
+import type { AppRole } from '@/domain/appRole';
+import { SinistresDashboardWidget } from '@/modules/sinistres/SinistresDashboardWidget';
 import { isRealDashboardEnabled } from '@/config/featureFlags';
 
 const RANGES: { k: DashboardRange; label: string }[] = [
@@ -553,6 +556,9 @@ export const ExecutiveDashboardPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      {/* ── Sinistres en cours (spec §9.5) ───────────────────────────────── */}
+      {session?.user.role && canPerform(session.user.role as AppRole, 'accidents_view') && <SinistresDashboardWidget />}
 
       {/* ── Maintenance trend ─────────────────────────────────────────────── */}
       <section className="df-card">

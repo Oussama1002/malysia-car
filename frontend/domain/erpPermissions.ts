@@ -31,6 +31,11 @@ const PERMISSION_ROLES: Record<string, AppRole[]> = {
   ],
   view_finance: ['ADMIN', 'DIRECTEUR', 'COMPTABLE'],
   view_credit: ['ADMIN', 'DIRECTEUR', 'ANALYSTE_CREDIT'],
+  // Sinistres — mirror of accidents.* in backend config/erp.php + grants.
+  accidents_view: ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE', 'COMPTABLE', 'AGENT_COMMERCIAL'],
+  accidents_manage: ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
+  accidents_transition: ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
+  accidents_finance: ['ADMIN', 'DIRECTEUR', 'COMPTABLE'],
 };
 
 export type ErpPermission = keyof typeof PERMISSION_ROLES;

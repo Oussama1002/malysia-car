@@ -13,6 +13,7 @@
     },
     "dashboard": "Executive cockpit",
     "fleet": "Fleet",
+    "sinistres": "Claims",
     "fleetCompliance": "Vehicle compliance",
     "fleetAnalysis": "Fleet analysis",
     "subRentals": "Sub-rental",

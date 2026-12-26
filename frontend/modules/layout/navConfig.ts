@@ -28,6 +28,7 @@ export const GROUPS: NavGroup[] = [
       { to: '/contracts', module: 'contracts', labelKey: 'nav.contracts', icon: 'sign' },
       { to: '/customers', module: 'customers', labelKey: 'nav.customers', icon: 'users' },
       { to: '/fleet', module: 'fleet', labelKey: 'nav.fleet', icon: 'car' },
+      { to: '/sinistres', module: 'accidents', labelKey: 'nav.sinistres', icon: 'shield' },
       { to: '/fleet/sub-rentals', module: 'subRentals', labelKey: 'nav.subRentals', icon: 'key' },
       { to: '/gps', module: 'gps', labelKey: 'nav.gps', icon: 'map' },
       { to: '/used-cars', module: 'usedCars', labelKey: 'nav.usedCars', icon: 'marketplace' },

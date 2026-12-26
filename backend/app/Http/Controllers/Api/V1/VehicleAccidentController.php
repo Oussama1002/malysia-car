@@ -52,22 +52,40 @@ class VehicleAccidentController extends Controller
             'severity'     => ['nullable', 'in:minor,major,total_loss'],
             'vehicle_id'   => ['nullable', 'string'],
             'customer_id'  => ['nullable', 'string'],
+            'contract_id'  => ['nullable', 'string'],
             'from'         => ['nullable', 'date'],
             'to'           => ['nullable', 'date'],
             'per_page'     => ['nullable', 'integer', 'min:1', 'max:200'],
         ]);
 
-        $q = VehicleAccident::query()
+        // Filtres communs à la liste et aux compteurs (sans le statut).
+        $applyFilters = function ($q) use ($filters) {
+            if (! empty($filters['severity']))    { $q->where('severity', $filters['severity']); }
+            if (! empty($filters['vehicle_id']))  { $q->where('vehicle_id', $filters['vehicle_id']); }
+            if (! empty($filters['contract_id'])) { $q->where('contract_id', $filters['contract_id']); }
+            if (! empty($filters['from']))        { $q->whereDate('accident_date', '>=', $filters['from']); }
+            if (! empty($filters['to']))          { $q->whereDate('accident_date', '<=', $filters['to']); }
+            if (! empty($filters['customer_id'])) {
+                $q->whereHas('contract', fn ($c) => $c->where('customer_id', $filters['customer_id']));
+            }
+
+            return $q;
+        };
+
+        // Compteurs par statut pour les KPI de la liste et le widget dashboard
+        // (spec §9.5) : mêmes filtres, hors filtre de statut.
+        $counts = $applyFilters(VehicleAccident::query())
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status')
+            ->map(fn ($n) => (int) $n)
+            ->all();
+
+        $q = $applyFilters(VehicleAccident::query())
             ->with(['documents', 'driver', 'vehicle'])
             ->orderByDesc('accident_date');
-
-        if (! empty($filters['status']))     { $q->where('status', $filters['status']); }
-        if (! empty($filters['severity']))   { $q->where('severity', $filters['severity']); }
-        if (! empty($filters['vehicle_id'])) { $q->where('vehicle_id', $filters['vehicle_id']); }
-        if (! empty($filters['from']))       { $q->whereDate('accident_date', '>=', $filters['from']); }
-        if (! empty($filters['to']))         { $q->whereDate('accident_date', '<=', $filters['to']); }
-        if (! empty($filters['customer_id'])) {
-            $q->whereHas('contract', fn ($c) => $c->where('customer_id', $filters['customer_id']));
+        if (! empty($filters['status'])) {
+            $q->where('status', $filters['status']);
         }
 
         $page = $q->paginate($filters['per_page'] ?? 50);
@@ -75,10 +93,11 @@ class VehicleAccidentController extends Controller
         return ApiResponse::success(
             $page->getCollection()->map(fn (VehicleAccident $a) => $this->format($a))->all(),
             [
-                'current_page' => $page->currentPage(),
-                'last_page'    => $page->lastPage(),
-                'per_page'     => $page->perPage(),
-                'total'        => $page->total(),
+                'current_page'  => $page->currentPage(),
+                'last_page'     => $page->lastPage(),
+                'per_page'      => $page->perPage(),
+                'total'         => $page->total(),
+                'status_counts' => (object) $counts,
             ],
         );
     }
