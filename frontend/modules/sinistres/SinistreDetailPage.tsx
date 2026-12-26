@@ -12,6 +12,7 @@ import {
   type ResponsibleParty,
   type SinistreDocType,
   type SinistreDto,
+  type SinistrePdfLayout,
   type SinistreSeverity,
   type SinistreStatus,
 } from '@/services/sinistresApi';
@@ -94,6 +95,7 @@ export const SinistreDetailPage: React.FC = () => {
             {s.location ? ` · ${s.location}` : ''}
           </p>
         </div>
+        <PdfButtons id={s.id} />
       </header>
 
       <StatusStepper status={s.status} />
@@ -119,6 +121,38 @@ export const SinistreDetailPage: React.FC = () => {
         {tab === 'history' && <SinistreTimeline history={s.history ?? []} />}
         {tab === 'third_party' && <ThirdPartyTab s={s} />}
       </div>
+    </div>
+  );
+};
+
+/* ── PDFs ────────────────────────────────────────────────────────────── */
+
+const PdfButtons: React.FC<{ id: string }> = ({ id }) => {
+  const [busy, setBusy] = useState<SinistrePdfLayout | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (layout: SinistrePdfLayout) => {
+    setBusy(layout);
+    setError(null);
+    try {
+      await sinistresApi.downloadPdf(id, layout);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Génération du PDF impossible.');
+    } finally {
+      setBusy(null);
+    }
+  };
+  const btn = 'rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50';
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <div className="flex gap-2">
+        <button type="button" className={btn} disabled={busy !== null} onClick={() => run('declaration')}>
+          {busy === 'declaration' ? 'Génération…' : 'Déclaration PDF'}
+        </button>
+        <button type="button" className={btn} disabled={busy !== null} onClick={() => run('summary')}>
+          {busy === 'summary' ? 'Génération…' : 'Dossier PDF'}
+        </button>
+      </div>
+      {error && <p className="text-[11px] font-semibold text-rose-700">{error}</p>}
     </div>
   );
 };

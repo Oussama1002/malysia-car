@@ -8,6 +8,7 @@ use App\Models\AccidentDocument;
 use App\Models\Vehicle;
 use App\Models\VehicleAccident;
 use App\Services\AccidentFinanceService;
+use App\Services\AccidentPdfService;
 use App\Services\AccidentService;
 use App\Services\AuditLogger;
 use App\Services\NotificationService;
@@ -16,6 +17,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VehicleAccidentController extends Controller
 {
@@ -29,6 +31,7 @@ class VehicleAccidentController extends Controller
         private AccidentService $svc,
         private readonly NotificationService $notifications,
         private readonly AccidentFinanceService $finance,
+        private readonly AccidentPdfService $pdfs,
     ) {}
 
     /** GET /v1/vehicles/{vehicle}/accidents */
@@ -427,6 +430,49 @@ class VehicleAccidentController extends Controller
             'latitude'     => $d->latitude !== null ? (float) $d->latitude : null,
             'longitude'    => $d->longitude !== null ? (float) $d->longitude : null,
         ];
+    }
+
+    /**
+     * GET /v1/accidents/{accident}/pdf?layout=declaration|summary
+     *
+     * Génère le PDF (archivé en GeneratedDocument, entity = sinistre) puis le
+     * renvoie directement. L'identifiant du document archivé est exposé dans
+     * l'en-tête X-Document-Id pour un re-téléchargement ultérieur.
+     */
+    public function pdf(Request $request, VehicleAccident $accident): StreamedResponse
+    {
+        $layout = (string) $request->query('layout', 'declaration');
+        if (! in_array($layout, AccidentPdfService::LAYOUTS, true)) {
+            abort(422, 'Gabarit inconnu (declaration ou summary).');
+        }
+
+        $doc = $this->pdfs->render($accident, $layout, $request->user());
+
+        AuditLogger::record(
+            action: 'pdf_generated',
+            user: $request->user(),
+            entityType: VehicleAccident::class,
+            entityId: (string) $accident->id,
+            module: 'accidents',
+            request: $request,
+            label: $layout === 'summary' ? 'Dossier sinistre PDF généré' : 'Déclaration de sinistre PDF générée',
+            after: ['document_id' => $doc->id, 'layout' => $layout, 'sha256' => $doc->sha256],
+        );
+
+        $filename = sprintf(
+            '%s-%s.pdf',
+            $layout === 'summary' ? 'dossier-sinistre' : 'declaration-sinistre',
+            $this->pdfs->reference($accident),
+        );
+        $disk = Storage::disk($doc->disk);
+
+        return response()->streamDownload(function () use ($disk, $doc) {
+            echo $disk->get($doc->storage_path);
+        }, $filename, [
+            'Content-Type' => 'application/pdf',
+            'X-Document-Id' => (string) $doc->id,
+            'X-Document-Sha256' => (string) $doc->sha256,
+        ]);
     }
 
     /** GET /v1/accidents/{accident}/finance-summary */

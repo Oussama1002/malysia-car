@@ -422,6 +422,8 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:accidents.view');
         Route::get('accidents/{accident}/finance-summary', [VehicleAccidentController::class, 'financeSummary'])
             ->middleware('permission:accidents.view');
+        Route::get('accidents/{accident}/pdf', [VehicleAccidentController::class, 'pdf'])
+            ->middleware('permission:accidents.view');
         Route::get('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'index'])
             ->middleware('permission:accidents.view');
         Route::post('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'store'])

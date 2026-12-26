@@ -9,6 +9,7 @@ export type SinistreStatus =
   | 'repaired'
   | 'invoiced_insurer'
   | 'closed';
+export type SinistrePdfLayout = 'declaration' | 'summary';
 export type SinistreSeverity = 'minor' | 'major' | 'total_loss';
 export type ResponsibleParty = 'client' | 'third_party' | 'company' | 'insurance';
 export type InsurerDecision = 'pending' | 'approved' | 'rejected' | 'partial';
@@ -228,6 +229,32 @@ export const sinistresApi = {
         summary: SinistreFinanceSummary;
       };
     }>(`/v1/accidents/${id}/third-party-invoice`, json('POST', body)),
+
+  /**
+   * GET /v1/accidents/{id}/pdf — generates the declaration (insurer) or the
+   * internal summary PDF, archives it server-side and downloads it.
+   */
+  async downloadPdf(id: string, layout: SinistrePdfLayout = 'declaration'): Promise<void> {
+    const raw = localStorage.getItem('df_session');
+    const token = raw ? (JSON.parse(raw) as { token?: string }).token : undefined;
+    const res = await fetch(`${getApiBase()}/v1/accidents/${id}/pdf?layout=${layout}`, {
+      headers: { Accept: 'application/pdf', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+    if (!res.ok) throw new Error(`Génération du PDF impossible (${res.status})`);
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') ?? '';
+    const match = /filename="?([^";]+)"?/i.exec(disposition);
+    const filename = match?.[1] ?? `${layout === 'summary' ? 'dossier' : 'declaration'}-sinistre-${id}.pdf`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    // Laisse le navigateur valider le blob avant de le libérer.
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  },
 
   /** Opens an accident document (photo, PV, devis…) through the authenticated document center. */
   async openDocument(doc: SinistreDocumentDto): Promise<void> {

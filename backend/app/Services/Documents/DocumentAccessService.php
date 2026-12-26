@@ -77,6 +77,11 @@ class DocumentAccessService
     public function assertCanViewGeneratedMetadata(User $user, Request $request, GeneratedDocument $doc): void
     {
         $this->assertCompany($user, $request, (string) ($doc->company_id ?? ''));
+        if ($doc->entity_type === VehicleAccident::class) {
+            $this->enforceAccidentAccess($user, $request, $this->accidentOrFail($doc->entity_id));
+
+            return;
+        }
         $classification = DocumentClassification::forGenerated($doc->classification, (string) $doc->document_type);
         $this->enforceRoleForClassification($user, $request, $classification, $doc->entity_type, $doc->entity_id, null);
         $this->assertEntityOwnershipForPortal($user, $request, $doc->entity_type, $doc->entity_id);
@@ -87,8 +92,13 @@ class DocumentAccessService
         $doc = GeneratedDocument::query()->findOrFail($id);
         $this->assertCompany($user, $request, (string) ($doc->company_id ?? ''));
         $classification = DocumentClassification::forGenerated($doc->classification, (string) $doc->document_type);
-        $this->enforceRoleForClassification($user, $request, $classification, $doc->entity_type, $doc->entity_id, null);
-        $this->assertEntityOwnershipForPortal($user, $request, $doc->entity_type, $doc->entity_id);
+        if ($doc->entity_type === VehicleAccident::class) {
+            // Déclaration / dossier sinistre : mêmes règles que la fiche sinistre.
+            $this->enforceAccidentAccess($user, $request, $this->accidentOrFail($doc->entity_id));
+        } else {
+            $this->enforceRoleForClassification($user, $request, $classification, $doc->entity_type, $doc->entity_id, null);
+            $this->assertEntityOwnershipForPortal($user, $request, $doc->entity_type, $doc->entity_id);
+        }
 
         return new DocumentStreamResult(
             $doc->disk,
@@ -202,13 +212,10 @@ class DocumentAccessService
     {
         $ad = AccidentDocument::query()->with('accident.vehicle')->findOrFail($id);
         $accident = $ad->accident;
-        $vehicle = $accident?->vehicle;
-        if (! $vehicle) {
+        if (! $accident) {
             abort(404);
         }
-        $this->assertCompany($user, $request, (string) ($vehicle->company_id ?? ''));
-        $this->assertBranch($user, $request, $vehicle->branch_id);
-        $this->enforceFleetDocumentAccess($user, $request, DocumentClassification::LEGAL, 'accident', (string) $accident->id);
+        $this->enforceAccidentAccess($user, $request, $accident);
 
         return new DocumentStreamResult(
             $ad->disk,
@@ -320,6 +327,43 @@ class DocumentAccessService
             return;
         }
         $this->deny($user, $request, 'fleet_document_denied', ['entity_slug' => $entitySlug]);
+    }
+
+    /**
+     * Pièces et PDFs d'un sinistre. Société + agence du véhicule, puis :
+     * quiconque peut ouvrir la fiche sinistre (`accidents.view`) peut lire ses
+     * pièces — sinon l'onglet Documents de la fiche renverrait des 403 aux
+     * rôles qui la voient (comptable, agent commercial). Sans cette
+     * permission, on retombe sur les règles flotte historiques.
+     */
+    private function enforceAccidentAccess(User $user, Request $request, VehicleAccident $accident): void
+    {
+        $vehicle = $accident->vehicle;
+        if (! $vehicle) {
+            abort(404);
+        }
+        $this->assertCompany($user, $request, (string) ($vehicle->company_id ?? ''));
+        $this->assertBranch($user, $request, $vehicle->branch_id);
+
+        if (($user->role ?? '') === 'CLIENT_PORTAL') {
+            $this->deny($user, $request, 'portal_accident', []);
+        }
+        if ($this->hasPerm($user, 'accidents.view')) {
+            return;
+        }
+        $this->enforceFleetDocumentAccess($user, $request, DocumentClassification::LEGAL, 'accident', (string) $accident->id);
+    }
+
+    private function accidentOrFail(?string $id): VehicleAccident
+    {
+        $accident = $id !== null && $id !== ''
+            ? VehicleAccident::query()->with('vehicle')->find($id)
+            : null;
+        if (! $accident) {
+            abort(404);
+        }
+
+        return $accident;
     }
 
     private function enforceMissionPhotoAccess(User $user, Request $request, Mission $mission): void
