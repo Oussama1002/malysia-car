@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -13,7 +14,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class LegalCase extends Model
 {
-    use HasUuids;
+    use HasUuids, TenantScope;
+
+    /** Pas de company_id : visible si le client du dossier l'est (société + agence). */
+    public function tenantScopeOptions(): array
+    {
+        return ['via' => 'customer'];
+    }
     use SoftDeletes;
 
     protected $table = 'legal_cases';

@@ -22,6 +22,11 @@ class UserController extends Controller
     public function index(Request $request): JsonResponse
     {
         $q = User::query()->with(['roles', 'branches']);
+        // User n'a pas le filtre société global (il servirait pendant
+        // l'authentification elle-même) : on filtre ici.
+        if ($cid = $request->user()?->company_id) {
+            $q->where(fn ($w) => $w->where('users.company_id', $cid)->orWhereNull('users.company_id'));
+        }
 
         if ($search = $request->query('search')) {
             $q->where(function ($w) use ($search) {
@@ -61,6 +66,7 @@ class UserController extends Controller
 
     public function show(Request $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         $user->load(['roles', 'branches']);
 
         return ApiResponse::success((new UserResource($user))->resolve($request));
@@ -77,6 +83,15 @@ class UserController extends Controller
      *
      * @param  array<string, mixed>  $data
      */
+    /** Un compte d'une autre société est traité comme inexistant. */
+    private function assertSameCompany(Request $request, User $target): void
+    {
+        $cid = $request->user()?->company_id;
+        if ($cid && $target->company_id && (string) $target->company_id !== (string) $cid) {
+            abort(404);
+        }
+    }
+
     private function alignLegacyRoleColumn(User $user, array $data): void
     {
         if (! empty($data['role']) || ! Schema::hasColumn('users', 'role')) {
@@ -152,7 +167,7 @@ class UserController extends Controller
                 }
             }
             if (Schema::hasColumn('users', 'company_id')) {
-                $user->company_id = $data['company_id'] ?? $request->user()?->company_id;
+                $user->company_id = \App\Support\TenantAssignment::company($request->user(), $data['company_id'] ?? null);
             }
             if (Schema::hasColumn('users', 'branch_id') && ! empty($data['primary_branch_id'])) {
                 $user->branch_id = $data['primary_branch_id'];
@@ -184,6 +199,7 @@ class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         $data = $request->validated();
         $before = $user->getAttributes();
         DB::transaction(function () use ($user, $data) {
@@ -232,6 +248,7 @@ class UserController extends Controller
 
     public function destroy(Request $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         AuditLogger::deleted($user, $request->user(), request: $request, module: 'admin', label: 'Utilisateur supprimé');
 
         $user->tokens()->delete();
@@ -242,6 +259,7 @@ class UserController extends Controller
 
     public function activate(Request $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         if (Schema::hasColumn('users', 'status')) {
             $old = $user->status;
             $user->status = 'active';
@@ -254,6 +272,7 @@ class UserController extends Controller
 
     public function deactivate(Request $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         if (Schema::hasColumn('users', 'status')) {
             $old = $user->status;
             $user->status = 'inactive';
@@ -267,6 +286,7 @@ class UserController extends Controller
 
     public function assignBranches(Request $request, User $user): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         $data = $request->validate([
             'branch_ids' => ['required', 'array'],
             'branch_ids.*' => ['uuid', 'exists:branches,id'],
@@ -295,6 +315,7 @@ class UserController extends Controller
 
     public function loginHistory(User $user, Request $request): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         $rows = DB::table('login_history')
             ->where('user_id', $user->id)
             ->orderByDesc('attempted_at')
@@ -311,6 +332,7 @@ class UserController extends Controller
      */
     public function permissions(User $user, Request $request): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         $all = \App\Models\Permission::query()
             ->orderBy('module_name')
             ->orderBy('code')
@@ -356,6 +378,7 @@ class UserController extends Controller
      */
     public function syncPermissions(User $user, Request $request): JsonResponse
     {
+        $this->assertSameCompany($request, $user);
         if (! Schema::hasTable('user_permissions')) {
             return ApiResponse::success([], ['message' => 'Table user_permissions absente — migration manquante.'], null, 409);
         }

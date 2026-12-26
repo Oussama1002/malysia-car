@@ -2,10 +2,19 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Model;
 
 class BankStatementLine extends Model
 {
+    use TenantScope;
+
+    /** Filtre société seulement (données communes à toutes les agences) ; lignes sans société conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => false, 'include_null' => true];
+    }
+
     protected $table = 'bank_statement_lines';
     public $incrementing = false;
     protected $keyType = 'string';

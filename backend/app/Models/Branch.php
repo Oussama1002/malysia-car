@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -10,7 +11,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Branch extends Model
 {
-    use HasFactory, HasUuids, SoftDeletes;
+    use HasFactory, HasUuids, SoftDeletes, TenantScope;
+
+    /** Agences de la société de l'utilisateur ; agences sans société conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => false, 'include_null' => true];
+    }
 
     public $incrementing = false;
 

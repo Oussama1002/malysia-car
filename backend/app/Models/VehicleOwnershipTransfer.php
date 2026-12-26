@@ -2,13 +2,20 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class VehicleOwnershipTransfer extends Model
 {
-    use HasUuids;
+    use HasUuids, TenantScope;
+
+    /** Pas de company_id : visible si le véhicule transféré l'est. */
+    public function tenantScopeOptions(): array
+    {
+        return ['via' => 'vehicle'];
+    }
 
     protected $table = 'vehicle_ownership_transfers';
 

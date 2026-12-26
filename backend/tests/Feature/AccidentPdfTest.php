@@ -183,8 +183,10 @@ class AccidentPdfTest extends TestCase
         $this->grant('COMPTABLE', 'documents.view');
         $outsider = $this->makeUser('COMPTABLE', $otherCompany);
 
-        $this->actingAs($outsider, 'sanctum')
+        // 404 si le filtre société masque déjà le véhicule, 403 sinon : refus dans les deux cas.
+        $status = $this->actingAs($outsider, 'sanctum')
             ->get('/api/v1/generated-documents/'.$docId.'/download')
-            ->assertStatus(403);
+            ->status();
+        $this->assertContains($status, [403, 404]);
     }
 }

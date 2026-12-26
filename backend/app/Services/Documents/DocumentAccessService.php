@@ -113,7 +113,11 @@ class DocumentAccessService
 
     private function resolveAttachment(User $user, Request $request, string $id, string $action): DocumentStreamResult
     {
-        $attachment = EntityAttachment::query()->with('file')->findOrFail($id);
+        // Fichier chargé hors filtre société : les contrôles explicites
+        // ci-dessous refusent ET tracent la tentative (deny → audit).
+        $attachment = EntityAttachment::query()
+            ->with(['file' => fn ($q) => $q->withoutGlobalScope('tenant_scope')])
+            ->findOrFail($id);
         $file = $attachment->file;
         if (! $file) {
             abort(404);

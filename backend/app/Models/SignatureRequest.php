@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -9,6 +10,14 @@ use Illuminate\Support\Str;
 
 class SignatureRequest extends Model
 {
+    use TenantScope;
+
+    /** Filtre société seulement (données communes à toutes les agences) ; lignes sans société conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => false, 'include_null' => true];
+    }
+
     public const STATUS_SENT = 'sent_for_signature';
     public const STATUS_SIGNED = 'signed';
     public const STATUS_REJECTED = 'rejected';

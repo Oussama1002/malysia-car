@@ -4,13 +4,20 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class AccountingEntryLine extends Model
 {
-    use HasUuids;
+    use HasUuids, TenantScope;
+
+    /** Pas de company_id : suit son écriture (niveau société, toutes agences). */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => false, 'via' => 'entry'];
+    }
 
     protected $table = 'accounting_entry_lines';
 

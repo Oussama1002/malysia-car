@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +11,13 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class ReaderDocument extends Model
 {
-    use HasUuids;
+    use HasUuids, TenantScope;
+
+    /** Filtre société seulement (données communes à toutes les agences) ; lignes sans société conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => false, 'include_null' => true];
+    }
 
     public $incrementing = false;
 

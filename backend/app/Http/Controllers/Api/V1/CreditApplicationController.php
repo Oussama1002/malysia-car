@@ -14,6 +14,7 @@ use App\Models\CreditScore;
 use App\Services\AuditLogger;
 use App\Services\CreditScoringService;
 use Carbon\Carbon;
+use App\Support\TenantAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -69,8 +70,12 @@ class CreditApplicationController extends Controller
         $app = DB::transaction(function () use ($data, $request) {
             $a = new CreditApplication;
             $a->id = (string) Str::uuid();
-            $a->company_id = $data['company_id'] ?? $request->user()?->company_id;
-            $a->branch_id = $data['branch_id'] ?? null;
+            $a->company_id = TenantAssignment::company($request->user(), $data['company_id'] ?? null);
+            $a->branch_id = TenantAssignment::branch(
+                $request->user(),
+                $data['branch_id'] ?? null,
+                \App\Models\Customer::query()->whereKey($data['customer_id'])->value('branch_id'),
+            );
             $a->customer_id = $data['customer_id'];
             $a->vehicle_id = $data['vehicle_id'] ?? null;
             $a->application_type = $data['application_type'];
@@ -95,6 +100,13 @@ class CreditApplicationController extends Controller
     {
         $data = $request->validated();
         $before = $creditApplication->getOriginal();
+        // Société / agence : seulement dans le périmètre de l'utilisateur.
+        if (array_key_exists('company_id', $data)) {
+            $data['company_id'] = TenantAssignment::company($request->user(), $data['company_id']);
+        }
+        if (array_key_exists('branch_id', $data)) {
+            $data['branch_id'] = TenantAssignment::branch($request->user(), $data['branch_id'], $creditApplication->branch_id);
+        }
         foreach ([
             'company_id',
             'branch_id',

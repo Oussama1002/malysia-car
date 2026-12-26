@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class UsedCarSale extends Model
 {
-    use HasUuids;
+    use HasUuids, TenantScope;
+
+    /** Pas de company_id : filtrée par le véhicule vendu ; agence filtrée directement, ventes sans agence conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => true, 'include_null' => true, 'via' => 'vehicle'];
+    }
 
     protected $table = 'used_car_sales';
 

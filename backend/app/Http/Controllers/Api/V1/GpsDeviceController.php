@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Responses\ApiResponse;
 use App\Models\GpsDevice;
 use App\Models\Vehicle;
+use App\Support\TenantAssignment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -42,7 +43,7 @@ class GpsDeviceController extends Controller
         $dev = DB::transaction(function () use ($data, $request) {
             return GpsDevice::query()->create([
                 'id' => (string) Str::uuid(),
-                'company_id' => $data['company_id'] ?? $request->user()?->company_id,
+                'company_id' => TenantAssignment::company($request->user(), $data['company_id'] ?? null),
                 'vehicle_id' => $data['vehicle_id'] ?? null,
                 'device_imei' => $data['device_imei'],
                 'serial_number' => $data['serial_number'] ?? null,

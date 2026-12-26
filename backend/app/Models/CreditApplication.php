@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\TenantScope;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,7 +10,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class CreditApplication extends Model
 {
-    use HasFactory;
+    use HasFactory, TenantScope;
+
+    /** Filtre société + agence (dossier rattaché à un client / véhicule d'agence) ; lignes sans société ou agence conservées. */
+    public function tenantScopeOptions(): array
+    {
+        return ['branch' => true, 'include_null' => true];
+    }
 
     public $incrementing = false;
 
