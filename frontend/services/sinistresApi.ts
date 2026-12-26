@@ -270,3 +270,72 @@ export const sinistresApi = {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   },
 };
+
+/* ── Rapports (spec §4.4) ───────────────────────────────────────────── */
+
+export interface SinistreMoneyTotals {
+  estimated: number;
+  final: number;
+  deductible: number;
+  reimbursement: number;
+  recovery_ht: number;
+  net_cost: number;
+}
+
+export interface SinistreReportRow extends SinistreMoneyTotals {
+  id: string | number;
+  reference: string;
+  accident_date: string | null;
+  registration: string | null;
+  model: string | null;
+  contract_number: string | null;
+  customer: string | null;
+  location: string | null;
+  severity: SinistreSeverity;
+  responsible_party: ResponsibleParty | null;
+  status: SinistreStatus;
+  insurance_claim_number: string | null;
+}
+
+export interface SinistreMonthlyReport {
+  period: { from: string; to: string; label: string };
+  rows: SinistreReportRow[];
+  totals: SinistreMoneyTotals & { count: number };
+  by_status: Partial<Record<SinistreStatus, number>>;
+  by_severity: Partial<Record<SinistreSeverity, number>>;
+}
+
+export interface SinistreVehicleReportRow extends SinistreMoneyTotals {
+  vehicle_id: string;
+  registration: string | null;
+  model: string | null;
+  count: number;
+  major_count: number;
+  last_date: string | null;
+}
+
+export interface SinistreDriverReportRow extends SinistreMoneyTotals {
+  driver_name: string;
+  driver_id_number: string | null;
+  source: string;
+  count: number;
+  client_responsible_count: number;
+  last_date: string | null;
+}
+
+export interface SinistreGroupedReport<Row> {
+  rows: Row[];
+  totals: SinistreMoneyTotals & { count: number };
+  period: { from: string; to: string };
+}
+
+const periodQs = (from: string, to: string) => qs({ from: from || undefined, to: to || undefined });
+
+export const sinistreReportsApi = {
+  monthly: (month: string) =>
+    apiClient<{ data: SinistreMonthlyReport }>(`/v1/reports/sinistres/monthly${qs({ month })}`),
+  byVehicle: (from: string, to: string) =>
+    apiClient<{ data: SinistreGroupedReport<SinistreVehicleReportRow> }>(`/v1/reports/sinistres/by-vehicle${periodQs(from, to)}`),
+  byDriver: (from: string, to: string) =>
+    apiClient<{ data: SinistreGroupedReport<SinistreDriverReportRow> }>(`/v1/reports/sinistres/by-driver${periodQs(from, to)}`),
+};

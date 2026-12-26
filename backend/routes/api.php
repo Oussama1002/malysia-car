@@ -424,6 +424,13 @@ Route::prefix('v1')->group(function () {
             ->middleware('permission:accidents.view');
         Route::get('accidents/{accident}/pdf', [VehicleAccidentController::class, 'pdf'])
             ->middleware('permission:accidents.view');
+        // Rapports sinistres (spec §4.4). by-driver = données personnelles.
+        Route::get('reports/sinistres/monthly', [\App\Http\Controllers\Api\V1\SinistreReportController::class, 'monthly'])
+            ->middleware('permission:accidents.view');
+        Route::get('reports/sinistres/by-vehicle', [\App\Http\Controllers\Api\V1\SinistreReportController::class, 'byVehicle'])
+            ->middleware('permission:accidents.view');
+        Route::get('reports/sinistres/by-driver', [\App\Http\Controllers\Api\V1\SinistreReportController::class, 'byDriver'])
+            ->middleware('permission:reports.sensitive');
         Route::get('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'index'])
             ->middleware('permission:accidents.view');
         Route::post('vehicles/{vehicle}/accidents', [VehicleAccidentController::class, 'store'])

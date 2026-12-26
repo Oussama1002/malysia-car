@@ -43,7 +43,8 @@
     "settingsIntegrations": "Integrations",
     "audit": "Audit trail",
     "rentals": "Reservations / Rentals",
-    "websiteLeads": "Website requests"
+    "websiteLeads": "Website requests",
+    "exports": "Exports"
   },
   "auth": {
     "login": "Sign in",

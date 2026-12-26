@@ -40,7 +40,8 @@
     "settingsIntegrations": "التكاملات",
     "audit": "التدقيق",
     "rentals": "تأجير قصير الأجل",
-    "websiteLeads": "طلبات الموقع"
+    "websiteLeads": "طلبات الموقع",
+    "exports": "التصدير"
   },
   "auth": {
     "login": "تسجيل الدخول",

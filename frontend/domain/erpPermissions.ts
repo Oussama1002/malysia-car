@@ -36,6 +36,8 @@ const PERMISSION_ROLES: Record<string, AppRole[]> = {
   accidents_manage: ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
   accidents_transition: ['ADMIN', 'DIRECTEUR', 'GESTIONNAIRE_FLOTTE'],
   accidents_finance: ['ADMIN', 'DIRECTEUR', 'COMPTABLE'],
+  // Rapports avec données personnelles — backend reports.sensitive.
+  reports_sensitive: ['ADMIN', 'DIRECTEUR'],
 };
 
 export type ErpPermission = keyof typeof PERMISSION_ROLES;

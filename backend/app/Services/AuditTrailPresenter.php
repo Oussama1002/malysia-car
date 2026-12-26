@@ -18,6 +18,7 @@ class AuditTrailPresenter
         'deleted' => 'Suppression',
         'status_changed' => 'Changement de statut',
         'pdf_generated' => 'PDF généré',
+        'report_exported' => 'Rapport exporté',
         'login' => 'Connexion',
         'logout' => 'Déconnexion',
         'exported' => 'Export',

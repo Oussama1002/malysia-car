@@ -29,6 +29,7 @@ const NAV_KEYS: Record<string, string> = {
   roles: 'shell.roles',
   'sub-rentals': 'nav.subRentals',
   sinistres: 'nav.sinistres',
+  exports: 'nav.exports',
   parameters: 'shell.configuration',
 };
 

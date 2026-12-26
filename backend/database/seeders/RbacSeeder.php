@@ -87,6 +87,7 @@ class RbacSeeder extends Seeder
             ['accidents.manage', 'fleet', 'Gérer les sinistres'],
             ['accidents.transition', 'fleet', 'Transitionner un sinistre'],
             ['accidents.finance', 'fleet', 'Enregistrer franchise / indemnité / recouvrement sinistre'],
+            ['reports.sensitive', 'reports', 'Voir les rapports contenant des données personnelles (sinistralité par conducteur)'],
             ['insurance_policies.view', 'fleet', "Voir les polices d'assurance véhicule"],
             ['insurance_policies.manage', 'fleet', "Gérer les polices d'assurance véhicule"],
 
@@ -376,7 +377,7 @@ class RbacSeeder extends Seeder
                 ['credit.view', 'credit.create', 'credit.update', 'credit.score', 'credit.decide'],
                 $usedcars_read, $usedcars_write, ['usedcars.sell', 'usedcars.transfer'],
                 $finance_read, $finance_write,
-                ['accidents.finance'],
+                ['accidents.finance', 'reports.sensitive'],
                 $arrears_read, $arrears_write,
                 ['reservations.view', 'reservations.create', 'missions.view', 'missions.customer_signature', 'mobile_ops.customer_tracking'],
                 ['reservations.confirm', 'reservations.cancel', 'rentals.availability', 'rentals.handover_pickup', 'rentals.handover_return', 'rentals.extension', 'rentals.damage_report', 'rentals.close_billing'],

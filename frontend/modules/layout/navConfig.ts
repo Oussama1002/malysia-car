@@ -75,6 +75,7 @@ export const GROUPS: NavGroup[] = [
       { to: '/settings/integrations', module: 'settings', labelKey: 'nav.settingsIntegrations', icon: 'external' },
       { to: '/notifications', module: 'notifications', labelKey: 'nav.notifications', icon: 'bell' },
       { to: '/documents', module: 'documents', labelKey: 'nav.documents', icon: 'folder' },
+      { to: '/exports', module: 'accidents', labelKey: 'nav.exports', icon: 'download' },
       { to: '/audit', module: 'audit', labelKey: 'nav.audit', icon: 'audit' },
     ],
   },

@@ -95,6 +95,7 @@ import { DocumentReaderPage } from '@/modules/documents/DocumentReaderPage';
 import { SubRentalsPage } from '@/modules/subRentals/SubRentalsPage';
 import { SinistresPage } from '@/modules/sinistres/SinistresPage';
 import { SinistreDetailPage } from '@/modules/sinistres/SinistreDetailPage';
+import { ExportsPage } from '@/modules/exports/ExportsPage';
 import { SubRentalCreatePage } from '@/modules/subRentals/SubRentalCreatePage';
 import { SubRentalDetailPage } from '@/modules/subRentals/SubRentalDetailPage';
 import { SupplierAgenciesPage } from '@/modules/subRentals/SupplierAgenciesPage';
@@ -855,6 +856,15 @@ export default function AppRoutes(): React.ReactElement {
             />
             <Route path="/rentals" element={<Navigate to="/reservations" replace />} />
 
+            {/* Exports : rapports sinistres + exports Excel (spec sinistres slice 8) */}
+            <Route
+              path="/exports"
+              element={
+                <ModuleGate module="accidents">
+                  <ExportsPage />
+                </ModuleGate>
+              }
+            />
             {/* Sinistres (spec §9.1) */}
             <Route
               path="/sinistres"
