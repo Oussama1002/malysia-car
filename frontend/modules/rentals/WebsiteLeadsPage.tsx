@@ -126,6 +126,8 @@ interface MissingPriceVehicle {
   photo_url?: string | null;
   /** Prix /jour par palier (clés : tier_1_2, tier_3_6, …). */
   rental_price_tiers?: Record<string, number> | null;
+  /** Tarif journalier de la flotte (devis du site public uniquement). */
+  daily_rental_price?: number | null;
 }
 
 interface TierSchemaItem {

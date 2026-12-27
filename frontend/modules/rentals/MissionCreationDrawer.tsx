@@ -38,6 +38,21 @@ interface BranchRow {
   phone?: string | null;
 }
 
+const VEHICLE_STATUS_FR: Record<string, string> = {
+  available: 'Disponible',
+  rented: 'Loué',
+  in_use: 'Loué',
+  reserved: 'Réservé',
+  maintenance: 'Maintenance',
+  repair: 'Réparation',
+  immobilized: 'Indisponible',
+  accident: 'Indisponible',
+  unavailable: 'Indisponible',
+  sold: 'Vendu',
+  scrapped: 'Rebut',
+  pending: 'En attente',
+};
+
 export interface MissionCreationDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -723,9 +738,15 @@ export const MissionCreationDrawer: React.FC<MissionCreationDrawerProps> = ({
                   {branch && <span>{branch.name}</span>}
                 </div>
               </div>
-              <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${vehicle.status === 'available' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
-                {vehicle.status === 'available' ? 'Disponible' : vehicle.status}
-              </span>
+              {(() => {
+                // Le backend renvoie le statut en minuscules ('available', 'rented'…).
+                const st = String(vehicle.status ?? '').toLowerCase();
+                return (
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${st === 'available' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'}`}>
+                    {VEHICLE_STATUS_FR[st] ?? st}
+                  </span>
+                );
+              })()}
             </div>
           ) : (
             <p className="text-sm text-slate-400">Véhicule non trouvé</p>

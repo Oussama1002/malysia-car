@@ -1005,7 +1005,7 @@ export const PaymentForm: React.FC<{
           >
             <option value="">-- Aucune --</option>
             {filteredInvoices.map((inv) => {
-              const amt = Number((inv as any).total_amount ?? inv.total_amount_mad);
+              const amt = Number(inv.total_amount);
               return (
                 <option key={inv.id} value={inv.id}>
                   {inv.invoice_number} — {INVOICE_STATUS_FR[String(inv.status).toLowerCase()] ?? inv.status}{isFinite(amt) ? ` — ${formatCurrencyMad(amt)}` : ''}

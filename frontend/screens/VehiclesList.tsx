@@ -639,7 +639,7 @@ const VehiclesList: React.FC = () => {
       }
     }
     // fallback mock
-    const payload = { ...formData, registration };
+    const payload = { ...formData, registration, image: (formData as { image?: string }).image ?? '' };
     if (editingVehicle) {
       await api.updateVehicle(editingVehicle.id as number, payload);
     } else {

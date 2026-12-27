@@ -421,7 +421,7 @@ export const CustomersPage: React.FC = () => {
               return (
                 <div className="text-xs">
                   <div className="font-semibold text-slate-700">{primary.city ?? '—'}</div>
-                  {primary.country && <div className="text-[10px] text-slate-400">{primary.country}</div>}
+                  {primary.country_code && <div className="text-[10px] text-slate-400">{primary.country_code}</div>}
                 </div>
               );
             },

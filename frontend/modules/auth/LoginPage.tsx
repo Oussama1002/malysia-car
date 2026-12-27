@@ -31,7 +31,7 @@ export const LoginPage: React.FC = () => {
 
   const onSubmit = handleSubmit(async (values) => {
     const result = await login(values.email, values.password);
-    if (!result.ok) {
+    if (result.ok === false) {
       // Prefer the backend's actual message when it's available (e.g.
       // 'Compte désactivé. Contactez un administrateur.') instead of the
       // generic 'identifiants invalides'. Only fall back to our own i18n

@@ -237,7 +237,7 @@ export const SupplierAgenciesPage: React.FC = () => {
         )}
       </div>
 
-      {(modal === 'new' || (modal !== null && modal !== 'new')) && (
+      {modal !== null && (
         <AgencyModal
           agency={modal === 'new' ? null : modal}
           onClose={() => setModal(null)}

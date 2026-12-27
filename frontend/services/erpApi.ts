@@ -331,7 +331,7 @@ export const erpApi = {
     mutate((s) => {
       s.vehicles = s.vehicles.map((v) => {
         if (v.id !== id) return v;
-        return { ...v, ...data, brand: data.brand ?? v.brand, model: data.model ?? v.model };
+        return { ...v, ...data, id: v.id, brand: data.brand ?? v.brand, model: data.model ?? v.model } as typeof v;
       });
     });
   },

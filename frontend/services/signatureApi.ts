@@ -19,7 +19,8 @@ export type SignatureEventType =
   | 'signed'
   | 'declined'
   | 'expired'
-  | 'completed';
+  | 'completed'
+  | 'failed';
 
 export interface SignatureSigner {
   id: string;

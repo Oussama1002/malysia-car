@@ -163,6 +163,8 @@ export interface PaymentListParams {
   payment_type?: PaymentType;
   payment_direction?: 'incoming' | 'outgoing';
   customer_id?: string;
+  contract_id?: string;
+  reservation_id?: string;
   branch_id?: string;
   from?: string;
   to?: string;

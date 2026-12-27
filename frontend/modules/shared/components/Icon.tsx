@@ -81,11 +81,12 @@ const MAP: Record<IconName, React.ReactNode> = {
   user: P('M12 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 7a7 7 0 0 1 14 0'),
 };
 
-export const Icon: React.FC<{ name: IconName; className?: string; size?: number; strokeWidth?: number }> = ({
+export const Icon: React.FC<{ name: IconName; className?: string; size?: number; strokeWidth?: number; style?: React.CSSProperties }> = ({
   name,
   className,
   size = 18,
   strokeWidth,
+  style,
 }) => {
   const node = MAP[name];
   return (
@@ -100,6 +101,7 @@ export const Icon: React.FC<{ name: IconName; className?: string; size?: number;
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
+      style={style}
       aria-hidden="true"
     >
       {node}

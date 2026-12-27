@@ -534,7 +534,7 @@ export const SubRentalDetailPage: React.FC = () => {
   });
 
   const closeMutation = useMutation({
-    mutationFn: (force = false) => subRentalApi.close(id!, force),
+    mutationFn: (force: boolean = false) => subRentalApi.close(id!, force),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sub-rental', id] }),
   });
 

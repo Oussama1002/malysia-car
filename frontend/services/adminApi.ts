@@ -380,6 +380,7 @@ export async function listBranches(): Promise<{ data: Branch[] }> {
         phone: null,
         email: null,
         is_active: true,
+        contract_theme: null,
       })),
     };
   }
@@ -410,6 +411,7 @@ export async function listBranches(): Promise<{ data: Branch[] }> {
         phone: null,
         email: null,
         is_active: true,
+        contract_theme: null,
       })),
     };
   }

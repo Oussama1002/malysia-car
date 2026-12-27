@@ -1,6 +1,9 @@
 import { apiClient, endpoints, getApiBase } from '@/services/apiClient';
 import type { ContractDto } from '@/services/dtos';
 
+/** Montant du contrat : `baseAmount` est l'alias historique de `amountMad`. */
+type ContractWritePayload = Partial<ContractDto> & { type: string; clientId: number | string; baseAmount?: number | null };
+
 type ApiListResponse<T> = { data: T[]; meta?: unknown; links?: unknown };
 
 export type ContractListFilters = {
@@ -44,7 +47,7 @@ export const contractsApi = {
     return res.data;
   },
 
-  async create(payload: Partial<ContractDto> & { type: string; clientId: number | string }): Promise<ContractDto> {
+  async create(payload: ContractWritePayload): Promise<ContractDto> {
     if (!hasBackend()) {
       throw new Error('Backend required for contract creation (set VITE_API_BASE).');
     }
@@ -145,7 +148,7 @@ export const contractsApi = {
     return res.data;
   },
 
-  async update(id: number | string, payload: Partial<ContractDto> & { type: string; clientId: number | string }): Promise<ContractDto> {
+  async update(id: number | string, payload: ContractWritePayload): Promise<ContractDto> {
     if (!hasBackend()) {
       throw new Error('Backend required for contract update (set VITE_API_BASE).');
     }

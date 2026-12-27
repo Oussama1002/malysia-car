@@ -18,6 +18,12 @@ export type ReservationDto = {
   pickup_address?: string | null;
   delivery_address?: string | null;
   estimated_price?: number | null;
+  contract_id?: string | null;
+  /** Vrai quand un contrat non annulé existe pour cette réservation. */
+  has_contract?: boolean;
+  /** Intention multi-véhicules : véhicules présélectionnés (brouillon). */
+  candidate_vehicle_ids?: string[] | null;
+  source?: 'website_lead' | 'manual' | string | null;
   created_at: string;
 };
 
@@ -92,7 +98,7 @@ export const opsApi = {
     return res.data;
   },
 
-  async createMission(reservationId: string, input: { mission_type: string; assigned_user_id?: string | null; scheduled_start_at?: string; scheduled_end_at?: string; origin_address?: string; destination_address?: string; notes?: string; create_return_mission?: boolean; return_assigned_user_id?: string | null; return_scheduled_at?: string; return_notes?: string }): Promise<MissionDto> {
+  async createMission(reservationId: string, input: { mission_type: string; priority?: 'low' | 'normal' | 'high' | 'urgent' | string; assigned_user_id?: string | null; scheduled_start_at?: string; scheduled_end_at?: string; origin_address?: string; destination_address?: string; pickup_address?: string; dropoff_address?: string; estimated_duration_minutes?: number; client_id?: string; contract_id?: string; client_instructions?: string; status?: 'planned' | 'assigned'; notes?: string; create_return_mission?: boolean; return_assigned_user_id?: string | null; return_scheduled_at?: string; return_notes?: string }): Promise<MissionDto> {
     const res = await apiClient<{ data: MissionDto }>(endpoints.reservations.createMission(reservationId), { method: 'POST', body: JSON.stringify(input) });
     return res.data;
   },
@@ -125,8 +131,12 @@ export const opsApi = {
     return res.data;
   },
 
-  async validateReservation(id: string): Promise<ReservationDto> {
-    const res = await apiClient<{ data: ReservationDto }>(endpoints.reservations.validate(id), { method: 'POST', body: JSON.stringify({}) });
+  /** `vehicleId` : véhicule définitif choisi parmi les candidats présélectionnés. */
+  async validateReservation(id: string, vehicleId?: string): Promise<ReservationDto> {
+    const res = await apiClient<{ data: ReservationDto }>(endpoints.reservations.validate(id), {
+      method: 'POST',
+      body: JSON.stringify(vehicleId ? { vehicle_id: vehicleId } : {}),
+    });
     return res.data;
   },
 
@@ -261,7 +271,16 @@ export const opsApi = {
     return res.data;
   },
 
-  async instantVehicleSwap(payload: { contract_id?: string; reservation_id?: string; new_vehicle_id: string; reason?: string }): Promise<any> {
+  async instantVehicleSwap(payload: {
+    contract_id?: string;
+    reservation_id?: string;
+    new_vehicle_id: string;
+    reason?: string;
+    note?: string;
+    financial_action?: 'charge' | 'free_upgrade' | 'refund' | 'ignore';
+    create_missions?: boolean;
+    old_vehicle_recovered?: boolean;
+  }): Promise<any> {
     const res = await apiClient<{ data: any }>(endpoints.vehicleSwaps.instant, { method: 'POST', body: JSON.stringify(payload) });
     return res.data;
   },

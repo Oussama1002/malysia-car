@@ -950,8 +950,8 @@ export const ContractWizardPage: React.FC = () => {
           : (idx === 0 ? defaultRentAmount : 0);
         if (!(amount > 0) || !state.clientId) continue;
         const payload: PaymentCreatePayload = {
-          customer_id: state.clientId,
-          contract_id: contractId,
+          customer_id: String(state.clientId),
+          contract_id: String(contractId),
           reservation_id: linkedReservationId,
           payment_method: uiToApiMethod(p.method),
           // Rent payment — matches the backend's French enum, which rejects
@@ -980,8 +980,8 @@ export const ContractWizardPage: React.FC = () => {
       if (state.securityDepositMad > 0 && state.depositMethod && state.clientId) {
         try {
           await createPayment({
-            customer_id: state.clientId,
-            contract_id: contractId,
+            customer_id: String(state.clientId),
+            contract_id: String(contractId),
             reservation_id: linkedReservationId,
             payment_method: uiToApiMethod(state.depositMethod),
             payment_type: 'caution',

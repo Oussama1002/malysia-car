@@ -12,6 +12,10 @@ const TYPE_LABELS: Record<ReaderDocumentType, string> = {
   driving_license: 'Permis de conduire',
   vehicle_registration: 'Carte grise',
   rental_contract: 'Contrat de location',
+  cheque: 'Chèque',
+  insurance: "Attestation d'assurance",
+  payment_attestation: 'Attestation de paiement (vignette)',
+  autorisation_circulation: 'Autorisation de circulation',
   other: 'Autre / document libre',
 };
 
@@ -51,6 +55,11 @@ const FIELDS_BY_TYPE: Record<ReaderDocumentType, string[]> = {
     'owner_name',
   ],
   rental_contract: ['full_name', 'document_number', 'issue_date', 'expiry_date'],
+  // Champs renvoyés par DocumentParser (backend) pour chaque type.
+  cheque: ['check_number', 'bank', 'amount', 'check_date'],
+  insurance: ['policy_number', 'insurance_company', 'guarantee_start', 'guarantee_end', 'registration_number'],
+  payment_attestation: ['registration_number', 'fuel_type', 'first_registration_date', 'fiscal_power', 'expiry_date'],
+  autorisation_circulation: ['registration_number', 'ww_number', 'brand', 'fuel_type', 'first_registration_date', 'authorization_expiry'],
   other: [],
 };
 
