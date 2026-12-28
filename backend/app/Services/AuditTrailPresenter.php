@@ -25,6 +25,7 @@ class AuditTrailPresenter
         'reader_document_uploaded' => 'Document téléversé',
         'payment_recorded' => 'Paiement enregistré',
         'vehicle_swapped' => 'Changement de véhicule',
+        'contract_repriced_after_swap' => 'Montant du contrat recalculé (changement de véhicule)',
         'vehicle_swap_requested' => 'Changement de véhicule demandé',
         'vehicle_swap_approved' => 'Changement de véhicule validé',
         'vehicle_swap_approved_instant' => 'Changement de véhicule immédiat',

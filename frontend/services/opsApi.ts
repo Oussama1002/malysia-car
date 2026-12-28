@@ -277,6 +277,8 @@ export const opsApi = {
     new_vehicle_id: string;
     reason?: string;
     note?: string;
+    /** Tarif journalier du nouveau véhicule (le backend recalcule le total du contrat). */
+    new_daily_rate?: number;
     financial_action?: 'charge' | 'free_upgrade' | 'refund' | 'ignore';
     create_missions?: boolean;
     old_vehicle_recovered?: boolean;

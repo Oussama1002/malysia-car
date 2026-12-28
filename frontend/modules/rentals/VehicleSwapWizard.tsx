@@ -246,9 +246,9 @@ export const VehicleSwapWizard: React.FC<VehicleSwapWizardProps> = ({
           ...sourceParams,
           new_vehicle_id: form.selectedVehicleId,
           reason,
-          // Le backend écrirait `new_rate` dans le MONTANT TOTAL du contrat
-          // (base_amount) : on ne l'envoie pas, on garde le tarif dans la note.
-          note: newDailyRate > 0 ? `Nouveau tarif / jour saisi : ${newDailyRate} MAD` : undefined,
+          // Tarif journalier : le backend recalcule le montant total du
+          // contrat (jours écoulés à l'ancien tarif, jours restants au nouveau).
+          new_daily_rate: newDailyRate > 0 ? newDailyRate : undefined,
           financial_action: form.financialAction || undefined,
           create_missions: form.createMissions,
           old_vehicle_recovered: form.oldVehicleRecovered,

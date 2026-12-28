@@ -145,6 +145,9 @@ class VehicleSwapController extends Controller
             'reservation_id' => ['nullable', 'uuid'],
             'new_vehicle_id' => ['required', 'uuid'],
             'reason' => ['nullable', 'string', 'max:500'],
+            // Tarif JOURNALIER du nouveau véhicule (saisi par l'agent).
+            // `new_rate` est l'ancien nom, envoyé par l'app mobile.
+            'new_daily_rate' => ['nullable', 'numeric', 'min:0'],
             'new_rate' => ['nullable', 'numeric', 'min:0'],
             'note' => ['nullable', 'string', 'max:1000'],
             'create_missions' => ['nullable', 'boolean'],
@@ -156,7 +159,11 @@ class VehicleSwapController extends Controller
             return ApiResponse::error('Un contrat ou une réservation est requis.', 422);
         }
 
-        $swap = DB::transaction(function () use ($data, $request) {
+        $newDailyRate = isset($data['new_daily_rate']) ? (float) $data['new_daily_rate']
+            : (isset($data['new_rate']) ? (float) $data['new_rate'] : null);
+        $pricing = null;
+
+        $swap = DB::transaction(function () use ($data, $request, $newDailyRate, &$pricing) {
             $customerId = null;
             $oldVehicleId = null;
             $companyId = null;
@@ -198,31 +205,45 @@ class VehicleSwapController extends Controller
             Vehicle::where('id', $data['new_vehicle_id'])->update(['availability_status' => 'in_use']);
 
             // Perform the swap
-            $contractUpdate = ['vehicle_id' => $data['new_vehicle_id']];
-            if (!empty($data['new_rate'])) {
-                $contractUpdate['base_amount'] = $data['new_rate'];
-            }
+            $targetContract = null;
             if (!empty($data['contract_id'])) {
-                Contract::where('id', $data['contract_id'])->update($contractUpdate);
+                $targetContract = $contract;
             }
             if (!empty($data['reservation_id'])) {
                 Reservation::withoutGlobalScopes()->where('id', $data['reservation_id'])->update(['vehicle_id' => $data['new_vehicle_id']]);
 
                 // Also update the linked contract if one exists
-                $linkedContract = Contract::withoutGlobalScopes()
+                $targetContract = Contract::withoutGlobalScopes()
                     ->where('customer_id', $customerId)
                     ->where('vehicle_id', $oldVehicleId)
                     ->whereNotIn('status', ['cancelled', 'terminated'])
+                    ->lockForUpdate()
                     ->first();
-                if ($linkedContract) {
-                    $linkedContract->update($contractUpdate);
-                    $data['contract_id'] = $linkedContract->id;
+            }
+
+            if ($targetContract) {
+                $contractUpdate = ['vehicle_id' => $data['new_vehicle_id']];
+                $pricing = $this->repriceAfterSwap(
+                    $targetContract,
+                    Carbon::parse($startAt),
+                    Carbon::parse($endAt),
+                    $newDailyRate,
+                    $data['financial_action'] ?? null,
+                    isset($reservation) ? $reservation : null,
+                );
+                if ($pricing['applied']) {
+                    $contractUpdate['base_amount'] = $pricing['new_base_amount'];
                 }
+                $targetContract->update($contractUpdate);
+                $data['contract_id'] = $targetContract->id;
             }
 
             $swapReason = $data['reason'] ?? null;
             if (!empty($data['note'])) {
                 $swapReason = $swapReason ? "{$swapReason} — {$data['note']}" : $data['note'];
+            }
+            if ($pricing && $pricing['message']) {
+                $swapReason = $swapReason ? "{$swapReason} — {$pricing['message']}" : $pricing['message'];
             }
 
             // Create audit record
@@ -314,6 +335,27 @@ class VehicleSwapController extends Controller
             module: 'fleet',
             after: ['old_vehicle_id' => $swap->old_vehicle_id, 'new_vehicle_id' => $swap->new_vehicle_id],
         );
+
+        if ($pricing && $pricing['applied'] && $swap->contract_id) {
+            $contractModel = Contract::withoutGlobalScopes()->find($swap->contract_id);
+            if ($contractModel) {
+                AuditLogger::financialAction(
+                    action: 'contract_repriced_after_swap',
+                    subject: $contractModel,
+                    user: $request->user(),
+                    before: ['base_amount' => $pricing['old_base_amount'], 'daily_rate' => $pricing['old_daily_rate']],
+                    after: [
+                        'base_amount' => $pricing['new_base_amount'],
+                        'daily_rate' => $pricing['new_daily_rate'],
+                        'elapsed_days' => $pricing['elapsed_days'],
+                        'remaining_days' => $pricing['remaining_days'],
+                        'financial_action' => $pricing['financial_action'],
+                    ],
+                    request: $request,
+                    label: 'Montant du contrat recalculé après changement de véhicule',
+                );
+            }
+        }
 
         // Rend l'évènement visible dans la timeline de la réservation elle-même
         // (sinon l'agent ne le voit que dans le journal global).
@@ -663,6 +705,97 @@ class VehicleSwapController extends Controller
             'total_difference' => $totalDifference,
             'currency' => 'MAD',
         ]);
+    }
+
+    /**
+     * Découpe la période de location autour d'aujourd'hui — même calcul que
+     * eligibleVehicles(), affiché par l'assistant de changement.
+     *
+     * @return array{total: int, elapsed: int, remaining: int}
+     */
+    private function rentalDays(Carbon $startAt, Carbon $endAt): array
+    {
+        $startDay = $startAt->copy()->startOfDay();
+        $endDay = $endAt->copy()->startOfDay();
+        $total = max(0, (int) $startDay->diffInDays($endDay, false));
+        $remaining = min($total, max(0, (int) now()->startOfDay()->diffInDays($endDay, false)));
+
+        return ['total' => $total, 'elapsed' => $total - $remaining, 'remaining' => $remaining];
+    }
+
+    /**
+     * Nouveau montant du contrat après un changement de véhicule.
+     *
+     * `base_amount` est le MONTANT TOTAL de la location. Les jours déjà
+     * écoulés restent au tarif de l'ancien véhicule, les jours restants
+     * passent au nouveau tarif journalier :
+     *     total = jours écoulés × ancien tarif + jours restants × nouveau tarif
+     *
+     * Pas de recalcul quand : aucun tarif saisi, surclassement offert ou
+     * « aucune action » choisis (l'agence absorbe l'écart), contrat sans
+     * montant total (LLD au mensuel) ou période inconnue.
+     *
+     * @return array{applied: bool, message: ?string, old_base_amount: ?float, new_base_amount: ?float,
+     *               old_daily_rate: ?float, new_daily_rate: ?float, elapsed_days: int, remaining_days: int,
+     *               financial_action: ?string}
+     */
+    private function repriceAfterSwap(
+        Contract $contract,
+        Carbon $startAt,
+        Carbon $endAt,
+        ?float $newDailyRate,
+        ?string $financialAction,
+        ?Reservation $reservation,
+    ): array {
+        $days = $this->rentalDays($startAt, $endAt);
+        $oldBase = $contract->base_amount !== null ? (float) $contract->base_amount : null;
+        $result = [
+            'applied' => false,
+            'message' => null,
+            'old_base_amount' => $oldBase,
+            'new_base_amount' => $oldBase,
+            'old_daily_rate' => null,
+            'new_daily_rate' => $newDailyRate,
+            'elapsed_days' => $days['elapsed'],
+            'remaining_days' => $days['remaining'],
+            'financial_action' => $financialAction,
+        ];
+
+        if ($newDailyRate === null || $newDailyRate <= 0) {
+            return $result;
+        }
+        $fmt = fn (float $n) => number_format($n, 2, ',', ' ').' MAD';
+
+        if (in_array($financialAction, ['free_upgrade', 'ignore'], true)) {
+            $result['message'] = 'Tarif saisi '.$fmt($newDailyRate).' / jour non appliqué ('
+                .($financialAction === 'free_upgrade' ? 'surclassement offert' : 'aucune action financière').').';
+
+            return $result;
+        }
+        if ($oldBase === null || $oldBase <= 0 || $days['total'] <= 0) {
+            $result['message'] = 'Tarif saisi '.$fmt($newDailyRate).' / jour : montant du contrat à ajuster manuellement (pas de montant total).';
+
+            return $result;
+        }
+
+        $oldDaily = ($reservation && $reservation->daily_rate !== null && (float) $reservation->daily_rate > 0)
+            ? (float) $reservation->daily_rate
+            : round($oldBase / $days['total'], 2);
+        // Les jours écoulés gardent leur part du montant d'origine (pas de
+        // dérive d'arrondi quand le tarif d'origine est déduit du total).
+        $elapsedPart = $days['remaining'] === $days['total'] ? 0.0
+            : ($reservation && $reservation->daily_rate !== null && (float) $reservation->daily_rate > 0
+                ? $days['elapsed'] * $oldDaily
+                : $oldBase * $days['elapsed'] / $days['total']);
+        $newBase = round($elapsedPart + $days['remaining'] * $newDailyRate, 2);
+
+        $result['old_daily_rate'] = $oldDaily;
+        $result['new_base_amount'] = $newBase;
+        $result['applied'] = abs($newBase - $oldBase) >= 0.01;
+        $result['message'] = 'Nouveau tarif '.$fmt($newDailyRate).' / jour sur '.$days['remaining']
+            .' jour(s) restant(s) : montant du contrat '.$fmt($oldBase).' → '.$fmt($newBase).'.';
+
+        return $result;
     }
 
     private function formatVehicleForSwap(Vehicle $v, array $avail): array
