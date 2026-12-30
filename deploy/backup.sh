@@ -17,7 +17,7 @@
 #   RCLONE_REMOTE=contabo:driveflow-backups   # vide = pas de copie hors serveur
 #   OFFSITE_INCLUDE_ENV=0   # 1 = envoyer aussi le .env (secrets) — seulement
 #                           # vers un remote rclone chiffré (type « crypt »)
-#   MYSQL_DEFAULTS_FILE=/etc/driveflow/mysql.cnf
+#   MYSQL_DEFAULTS_FILE=/etc/driveflow/mysql.cnf   # secours si le .env ne se connecte pas
 #
 # Code de sortie ≠ 0 en cas d'échec ; « last-success » n'est écrit qu'en cas
 # de succès complet (à surveiller).
@@ -35,7 +35,7 @@ KEEP_DAILY="${KEEP_DAILY:-14}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-8}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}"
 OFFSITE_INCLUDE_ENV="${OFFSITE_INCLUDE_ENV:-0}"
-MYSQL_DEFAULTS_FILE="${MYSQL_DEFAULTS_FILE:-/etc/driveflow/mysql.cnf}"
+MYSQL_DEFAULTS_FILE="${MYSQL_DEFAULTS_FILE:-/etc/driveflow/mysql.cnf}"   # secours seulement
 MIN_FREE_MB="${MIN_FREE_MB:-2048}"
 
 BACKEND="$APP_ROOT/backend"
@@ -82,28 +82,45 @@ FREE_MB="$(df -Pm "$BACKUP_ROOT" | awk 'NR==2 {print $4}')"
 (( FREE_MB >= MIN_FREE_MB )) || fail "espace disque insuffisant sur $BACKUP_ROOT (${FREE_MB} Mo libres, ${MIN_FREE_MB} requis)"
 
 TMP_DIR="$(mktemp -d)"
-# Identifiants MySQL : fichier d'options dédié s'il existe, sinon ceux du
-# .env écrits dans un fichier temporaire (jamais sur la ligne de commande,
-# visible dans `ps`).
-if [[ -f "$MYSQL_DEFAULTS_FILE" ]]; then
-  DB_CNF="$MYSQL_DEFAULTS_FILE"
-else
-  DB_CNF="$TMP_DIR/my.cnf"
-  {
-    echo "[client]"
-    echo "host=$(env_value DB_HOST)"
-    echo "port=$(env_value DB_PORT)"
-    echo "user=$(env_value DB_USERNAME)"
-    printf 'password="%s"\n' "$(env_value DB_PASSWORD | sed 's/\\/\\\\/g; s/"/\\"/g')"
-  } > "$DB_CNF"
-fi
+# Identifiants MySQL, essayés dans cet ordre (le premier qui se connecte à
+# la base gagne) :
+#   1. ceux du .env — ce que l'application utilise réellement ;
+#   2. MYSQL_DEFAULTS_FILE (ancien /etc/driveflow/mysql.cnf) s'il existe ;
+#   3. root par le socket local (MariaDB Ubuntu, quand le script tourne en root).
+# Les mots de passe passent par un fichier temporaire, jamais sur la ligne
+# de commande (visible dans `ps`).
+ENV_CNF="$TMP_DIR/env.cnf"
+{
+  echo "[client]"
+  echo "host=$(env_value DB_HOST)"
+  [[ -n "$(env_value DB_PORT)" ]] && echo "port=$(env_value DB_PORT)"
+  echo "user=$(env_value DB_USERNAME)"
+  printf 'password="%s"\n' "$(env_value DB_PASSWORD | sed 's/\\/\\\\/g; s/"/\\"/g')"
+} > "$ENV_CNF"
+
+DB_ARGS=()
+DB_SOURCE=""
+try_db() {
+  local label="$1"; shift
+  [[ -n "$CLIENT_BIN" ]] || { DB_ARGS=("$@"); DB_SOURCE="$label"; return 0; }
+  if "$CLIENT_BIN" "$@" -e "SELECT 1" "$DB_NAME" >/dev/null 2>"$TMP_DIR/db-error"; then
+    DB_ARGS=("$@"); DB_SOURCE="$label"; return 0
+  fi
+  log "  connexion refusée avec $label : $(head -n1 "$TMP_DIR/db-error")"
+  return 1
+}
+try_db ".env (DB_USERNAME=$(env_value DB_USERNAME))" --defaults-file="$ENV_CNF" \
+  || { [[ -f "$MYSQL_DEFAULTS_FILE" ]] && try_db "$MYSQL_DEFAULTS_FILE" --defaults-file="$MYSQL_DEFAULTS_FILE"; } \
+  || { [[ "$(id -u)" == 0 ]] && try_db "root (socket local)" --user=root; } \
+  || fail "aucun identifiant MySQL ne permet d'ouvrir « $DB_NAME »"
+log "  connexion MySQL : $DB_SOURCE"
 
 rm -rf "$DAY_DIR.partial"
 mkdir -p "$DAY_DIR.partial"
 
 # ── 1. Base de données ───────────────────────────────────────────────────────
 log "Dump de la base « $DB_NAME »…"
-"$DUMP_BIN" --defaults-extra-file="$DB_CNF" \
+"$DUMP_BIN" "${DB_ARGS[@]}" \
   --single-transaction --quick --routines --triggers --events \
   --hex-blob --default-character-set=utf8mb4 \
   "$DB_NAME" | gzip -6 > "$DAY_DIR.partial/db.sql.gz"
